@@ -11,6 +11,19 @@ public sealed class Org
 /// <summary>Vòng đời lịch hẹn dịch vụ (Ser_App): khách đặt → xác nhận → check-in (tạo RO) → hoàn tất.</summary>
 public enum ApptStatus { Requested = 0, Confirmed = 1, CheckedIn = 2, Done = 3, Cancelled = 4, NoShow = 5 }
 
+/// <summary>Khoang dịch vụ / Cầu nâng xưởng (Ser_Compartment): quản lý công suất tiếp nhận theo khung giờ.</summary>
+public sealed class ServiceBay
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string BayType { get; set; } = "Bảo dưỡng nhanh"; // Bảo dưỡng nhanh | Máy gầm | Điện | Đồng sơn
+    public string DealerCode { get; set; } = "";
+    public int CapacityPerSlot { get; set; } = 1;
+    public bool Active { get; set; } = true;
+}
+
 /// <summary>Kỹ thuật viên (Ser_Engineer): roster + kỹ năng để phân lịch + đo tải.</summary>
 public sealed class Engineer
 {
@@ -55,10 +68,16 @@ public sealed class Appointment
     public DateTime PreferredAt { get; set; }
     public string DealerCode { get; set; } = "";
     public string? Engineer { get; set; }
+    public string? BayCode { get; set; }
+    public string? AdvisorName { get; set; }
+    public int EstimatedMinutes { get; set; } = 60;
+    public decimal EstimatedCost { get; set; }
     public ApptStatus Status { get; set; } = ApptStatus.Requested;
     public string? Note { get; set; }
     public string? RoNo { get; set; }             // số RO sinh khi check-in
+    public string? CancelReason { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? ConfirmedAt { get; set; }
     public DateTime? CheckedInAt { get; set; }
     public DateTime? DoneAt { get; set; }
 }

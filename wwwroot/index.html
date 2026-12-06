@@ -1,16 +1,702 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MiniBooking</title>
-<style>:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6}code{background:rgba(127,127,127,.15);padding:1px 5px;border-radius:4px}.muted{opacity:.7}li{margin:4px 0}</style></head>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230284c7'/><text x='16' y='21' text-anchor='middle' fill='white' font-family='sans-serif' font-size='13' font-weight='800'>MB</text></svg>" />
+  <title>MiniBooking — Điều phối Lịch hẹn &amp; Xưởng Dịch vụ</title>
+  <style>
+    :root {
+      --brand: #0284c7;
+      --brand-hover: #0369a1;
+      --brand-soft: #f0f9ff;
+      --brand-border: #bae6fd;
+      --accent: #0ea5e9;
+
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border: #e5e7eb;
+      --border-strong: #cbd5e1;
+
+      --ok: #059669; --ok-bg: #ecfdf5; --ok-border: #a7f3d0;
+      --warn: #d97706; --warn-bg: #fffbeb; --warn-border: #fde68a;
+      --err: #dc2626; --err-bg: #fef2f2; --err-border: #fecaca;
+      --info: #0284c7; --info-bg: #f0f9ff; --info-border: #bae6fd;
+
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 20px 44px -12px rgba(15, 23, 42, 0.24);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.5; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 12.2px; }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    .vc-shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; background: var(--bg); }
+    .vc-topbar { height: 56px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; position: sticky; top: 0; z-index: 40; box-shadow: 0 2px 10px rgba(2, 132, 199, 0.24); }
+    .vc-brand { display: flex; align-items: center; gap: 10px; color: #fff; flex-shrink: 0; cursor: pointer; }
+    .vc-brand-mark { width: 34px; height: 34px; border-radius: 9px; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.28); display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; }
+    .vc-brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
+    .vc-brand-sub { font-size: 10.5px; color: rgba(255,255,255,0.84); font-weight: 500; }
+
+    .vc-top-tabs { display: flex; align-items: stretch; gap: 4px; height: 100%; overflow-x: auto; flex: 1; padding: 0 8px; }
+    .vc-top-tabs::-webkit-scrollbar { height: 0; }
+    .vc-top-tab { border: none; background: transparent; color: rgba(255,255,255,0.88); padding: 0 14px; font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; position: relative; transition: color .14s, background .14s; }
+    .vc-top-tab:hover { color: #fff; background: rgba(255,255,255,0.12); }
+    .vc-top-tab.active { color: #fff; font-weight: 700; background: rgba(255,255,255,0.1); }
+    .vc-top-tab.active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: #fff; border-radius: 3px 3px 0 0; }
+
+    .vc-top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .vc-top-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.28); background: rgba(255,255,255,0.14); color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; transition: background .14s; white-space: nowrap; }
+    .vc-top-btn:hover { background: rgba(255,255,255,0.24); }
+    .vc-kbd { font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,0.22); color: #fff; }
+
+    .vc-body { display: flex; flex: 1; min-height: calc(100vh - 56px); }
+    .vc-sidebar { width: 236px; min-width: 236px; background: #ffffff; border-right: 1px solid var(--border); display: flex; flex-direction: column; position: sticky; top: 56px; height: calc(100vh - 56px); transition: width .18s ease, min-width .18s ease; z-index: 20; }
+    .vc-sidebar.collapsed { width: 58px; min-width: 58px; }
+    .vc-sidebar-head { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .vc-sidebar-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vc-collapse-btn { border: 1px solid var(--border); background: #fff; color: var(--brand); width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; font-weight: 700; }
+    .vc-sidebar-search { padding: 10px 12px 4px; }
+    .vc-sidebar-search input { width: 100%; padding: 6.5px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; background: var(--surface-subtle); }
+    .vc-subnav { flex: 1; overflow-y: auto; padding: 8px 10px 18px; }
+    .vc-sublink { display: flex; align-items: center; gap: 9px; padding: 9px 11px; margin: 2px 0; border-radius: 8px; color: #334155; text-decoration: none; font-size: 13px; font-weight: 500; transition: background .12s, color .12s; cursor: pointer; border: none; background: transparent; width: 100%; text-align: left; font-family: inherit; }
+    .vc-sublink:hover { background: #f1f5f9; color: var(--brand); }
+    .vc-sublink.active { background: var(--brand-soft); color: var(--brand); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); }
+    .vc-sidebar.collapsed .vc-sublink span, .vc-sidebar.collapsed .vc-sidebar-title, .vc-sidebar.collapsed .vc-sidebar-search, .vc-sidebar.collapsed .vc-sidebar-foot { display: none; }
+    .vc-sidebar.collapsed .vc-sublink { justify-content: center; padding: 10px; }
+    .vc-sidebar-foot { padding: 10px 12px; border-top: 1px solid #f1f5f9; font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; }
+
+    .vc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .vc-subbar { background: #fff; border-bottom: 1px solid var(--border); padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .breadcrumb { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-muted); }
+    .breadcrumb strong { color: var(--text); font-weight: 700; font-size: 14.5px; }
+    .content-body { padding: 20px 24px 40px; max-width: 1540px; width: 100%; margin: 0 auto; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-xs); padding: 18px 20px; margin-bottom: 18px; }
+    .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; }
+    .card-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+    .muted { color: var(--text-muted); font-size: 12.5px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; box-shadow: var(--shadow-xs); display: flex; flex-direction: column; gap: 6px; transition: transform .14s, box-shadow .14s, border-color .14s; cursor: pointer; }
+    .kpi:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); border-color: var(--brand-border); }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .kpi-icon { width: 32px; height: 32px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex-shrink: 0; }
+    .kpi-val { font-size: 24px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+    .charts-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 1024px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; background: var(--brand); color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .14s; white-space: nowrap; text-decoration: none; }
+    .btn:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn.ghost { background: #fff; border-color: var(--border-strong); color: var(--text); }
+    .btn.ghost:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+    .btn.gray { background: #f1f5f9; border-color: var(--border); color: var(--text-secondary); }
+    .btn.success { background: var(--ok); color: #fff; }
+    .btn.warning { background: var(--warn); color: #fff; }
+    .btn.danger { background: var(--err); color: #fff; }
+    .btn.sm { padding: 6px 11px; font-size: 12.5px; }
+    .btn.xs { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
+
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+    .f-item { display: flex; flex-direction: column; gap: 4px; min-width: 150px; flex: 1; }
+    label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+    input, select, textarea { width: 100%; padding: 7.5px 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: #fff; color: var(--text); font-family: inherit; font-size: 13px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14); }
+
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th { position: sticky; top: 0; background: #f8fafc; color: #334155; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: var(--text); vertical-align: middle; }
+    tbody tr.clickable { cursor: pointer; transition: background .1s; }
+    tbody tr.clickable:hover { background: #f0f9ff; }
+    .right { text-align: right !important; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+    .badge.success { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+    .badge.warning { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+    .badge.danger  { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+    .badge.info    { background: var(--info-bg); color: var(--info); border-color: var(--info-border); }
+    .badge.primary { background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
+    .badge.secondary { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+    .flash { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 13px; font-weight: 500; border: 1px solid transparent; }
+    .flash.ok  { background: var(--ok-bg); color: #065f46; border-color: var(--ok-border); }
+    .flash.err { background: var(--err-bg); color: #991b1b; border-color: var(--err-border); }
+
+    .drawer-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(2px); display: flex; justify-content: flex-end; z-index: 65; }
+    .drawer { width: min(640px, 100vw); height: 100vh; background: #fff; box-shadow: -12px 0 36px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; animation: slideIn .18s ease-out; }
+    @keyframes slideIn { from { transform: translateX(30px); opacity: .6; } to { transform: translateX(0); opacity: 1; } }
+    .drawer-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fafbfd; }
+    .drawer-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+    .drawer-foot { padding: 13px 20px; border-top: 1px solid var(--border); background: #fafbfd; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 75; }
+    .modal { background: #fff; border-radius: var(--radius-lg); width: min(600px, 100%); max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); border: 1px solid var(--border); overflow: hidden; }
+    .modal-head { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: #fafbfd; }
+    .modal-head h2 { margin: 0; font-size: 15.5px; font-weight: 700; }
+    .modal-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+    .modal-foot { padding: 12px 20px; border-top: 1px solid var(--border); background: #fafbfd; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+    .dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .dl-item { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; }
+    .dl-item .k { display: block; font-size: 10.5px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
+    .dl-item .v { display: block; font-size: 13.5px; font-weight: 600; margin-top: 2px; word-break: break-word; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 14px; }
+    .section-h { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 16px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+
+    .stepper { display: flex; align-items: center; margin: 10px 0 16px; overflow-x: auto; }
+    .step-node { display: flex; align-items: center; flex: 1; min-width: 95px; }
+    .step-dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; background: #e2e8f0; color: #64748b; }
+    .step-node.done .step-dot { background: var(--ok); color: #fff; }
+    .step-node.active .step-dot { background: var(--brand); color: #fff; box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.18); }
+    .step-label { margin-left: 7px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    .step-node.done .step-label, .step-node.active .step-label { color: var(--text); }
+    .step-line { flex: 1; height: 2px; background: #e2e8f0; margin: 0 8px; min-width: 12px; }
+    .step-node.done .step-line { background: var(--ok); }
+
+    .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px; }
+    .slot-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fff; }
+    .slot-card.full { background: #fef2f2; border-color: #fecaca; }
+    .cmd-input { border: none; border-bottom: 1px solid var(--border); border-radius: 0; padding: 14px 18px; font-size: 14.5px; }
+    .cmd-list { max-height: 360px; overflow-y: auto; padding: 8px; }
+    .cmd-item { width: 100%; text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-family: inherit; font-size: 13px; color: var(--text); }
+    .cmd-item:hover { background: var(--brand-soft); color: var(--brand); }
+  </style>
+</head>
 <body>
-<h1>MiniBooking</h1>
-<p class="muted">Đặt lịch dịch vụ (chuyển đổi Ser_App / BizCarSv): khách đặt → xác nhận → check-in (sinh RO) → hoàn tất.</p>
-<h3>Công khai</h3>
-<ul><li><code>POST /api/book</code> — khách đặt lịch</li><li><code>GET /api/book/{code}</code> — tra trạng thái</li></ul>
-<h3>Nội bộ (X-Api-Key + token MiniSSO)</h3>
-<ul>
-<li><code>GET /api/appointments?status=&dealer=&date=</code> · <code>GET /api/calendar?date=</code> · <code>GET /api/stats</code></li>
-<li><code>POST /api/appointments/{code}/confirm|checkin|done|cancel</code></li>
-</ul>
-<p class="muted">SSO: <code>/api/whoami</code>. Swagger: <a href="/swagger">/swagger</a>.</p>
-</body></html>
+<div class="vc-shell">
+  <header class="vc-topbar">
+    <div class="vc-brand" id="btnHomeBrand">
+      <div class="vc-brand-mark">MB</div>
+      <div>
+        <div class="vc-brand-name">MiniBooking</div>
+        <div class="vc-brand-sub">Đặt lịch &amp; Điều phối Xưởng</div>
+      </div>
+    </div>
+    <nav class="vc-top-tabs" id="topTabs"></nav>
+    <div class="vc-top-right">
+      <button type="button" class="vc-top-btn" id="btnCmdOpen">Tìm nhanh <span class="vc-kbd">Ctrl+K</span></button>
+      <a class="vc-top-btn" href="https://minisso.onrender.com/portal" target="_blank" rel="noreferrer">Portal ↗</a>
+      <button type="button" class="vc-top-btn" id="btnAuthStatus">Phiên làm việc</button>
+    </div>
+  </header>
+
+  <div class="vc-body">
+    <aside class="vc-sidebar" id="sidebar">
+      <div class="vc-sidebar-head">
+        <span class="vc-sidebar-title" id="sidebarTitle">Tổng quan</span>
+        <button type="button" class="vc-collapse-btn" id="btnCollapse">⇄</button>
+      </div>
+      <div class="vc-sidebar-search"><input id="sidebarSearch" placeholder="Lọc chức năng..." /></div>
+      <div class="vc-subnav" id="subNav"></div>
+      <div class="vc-sidebar-foot">
+        <span>Xưởng VN001</span>
+        <a href="/swagger" target="_blank" rel="noreferrer" style="color:var(--brand);font-weight:600;text-decoration:none">API Docs</a>
+      </div>
+    </aside>
+
+    <main class="vc-main">
+      <div class="vc-subbar">
+        <div class="breadcrumb"><span id="bcGroup">Tổng quan</span><span>/</span><strong id="bcPage">Bảng điều hành Xưởng</strong></div>
+        <div class="row" id="subbarActions"></div>
+      </div>
+      <div class="content-body">
+        <div id="flashBox"></div>
+        <div id="workspace"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="drawerHost"></div>
+<div id="modalHost"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const TOKEN_KEY = 'minibooking_token';
+  const MODULES = [
+    { key: 'overview', label: 'Tổng quan', defaultPage: 'dashboard', items: [
+      { key: 'dashboard', label: 'Bảng điều hành Xưởng', icon: 'dashboard' },
+      { key: 'portal', label: 'Đặt lịch & Tra cứu khách', icon: 'search' }
+    ]},
+    { key: 'appointments', label: 'Lịch hẹn & Điều phối', defaultPage: 'list', items: [
+      { key: 'list', label: 'Danh sách lịch hẹn', icon: 'calendar' },
+      { key: 'slots', label: 'Lịch biểu & Công suất Slot', icon: 'clock' }
+    ]},
+    { key: 'workshop', label: 'Xưởng & KTV', defaultPage: 'bays', items: [
+      { key: 'bays', label: 'Khoang dịch vụ & Cầu nâng', icon: 'wrench' },
+      { key: 'engineers', label: 'Kỹ thuật viên & Tải việc', icon: 'users' }
+    ]},
+    { key: 'care', label: 'Chăm sóc KH', defaultPage: 'reminders', items: [
+      { key: 'reminders', label: 'Nhắc bảo dưỡng & CSKH', icon: 'bell' }
+    ]}
+  ];
+
+  const ICONS = {
+    dashboard: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+    search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    calendar: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+    clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',
+    wrench: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    users: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>',
+    bell: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+  };
+
+  let state = {
+    tab: 'overview', page: 'dashboard', collapsed: false, navFilter: '',
+    filters: { status: '', date: '', remStatus: '' },
+    cache: { appts: [], bays: [], engineers: [], reminders: [] }
+  };
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtMoney = (n) => Number(n || 0).toLocaleString('vi-VN') + ' đ';
+  const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—';
+  const fmtDT = (s) => s ? new Date(s).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+  function statusBadge(st) {
+    const map = {
+      Requested: ['Chờ xác nhận', 'warning'], Confirmed: ['Đã xác nhận', 'info'],
+      CheckedIn: ['Đã tiếp nhận (RO)', 'primary'], Done: ['Hoàn tất', 'success'],
+      Cancelled: ['Đã hủy', 'danger'], NoShow: ['Không đến', 'secondary'],
+      Pending: ['Chưa liên hệ', 'warning'], Contacted: ['Đã liên hệ', 'info'], Booked: ['Đã đặt lịch', 'success']
+    };
+    const [t, c] = map[st] || [st || '—', 'secondary'];
+    return `<span class="badge ${c}">${esc(t)}</span>`;
+  }
+
+  function flash(ok, text) {
+    const el = document.getElementById('flashBox');
+    el.innerHTML = `<div class="flash ${ok ? 'ok' : 'err'}"><span>${esc(text)}</span><button class="btn xs gray" onclick="this.parentElement.remove()">Đóng</button></div>`;
+    setTimeout(() => { if (el.firstChild) el.innerHTML = ''; }, 5000);
+  }
+
+  function getStoredToken() {
+    const qp = new URLSearchParams(location.search).get('token');
+    if (qp) { localStorage.setItem(TOKEN_KEY, qp); return qp; }
+    return localStorage.getItem(TOKEN_KEY) || '';
+  }
+  function parseJwt(tok) {
+    try { const p = tok.split('.')[1]; return p ? JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))) : null; }
+    catch { return null; }
+  }
+  async function ensureToken(force = false) {
+    if (!force) {
+      const t = getStoredToken(), p = parseJwt(t);
+      if (t && (!p?.exp || p.exp * 1000 > Date.now() + 10000)) return t;
+    }
+    try {
+      const r = await fetch('/api/auth/sso-token');
+      if (r.ok) { const j = await r.json(); if (j?.access_token) { localStorage.setItem(TOKEN_KEY, j.access_token); updateAuthBtn(); return j.access_token; } }
+    } catch {}
+    return '';
+  }
+  function updateAuthBtn() {
+    const p = parseJwt(getStoredToken());
+    document.getElementById('btnAuthStatus').textContent = p ? `${p.name || p.sub || 'Admin'}` : 'Đăng nhập SSO';
+  }
+  async function api(path, opts = {}) {
+    let tok = opts.public ? '' : await ensureToken(false);
+    const run = async (tk) => {
+      const headers = { 'X-Api-Key': localStorage.getItem('minibooking_apikey') || 'demo-booking' };
+      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (tk) headers['Authorization'] = 'Bearer ' + tk;
+      return fetch(path, { method: opts.method || 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+    };
+    let res = await run(tok);
+    if (res.status === 401 && !opts.public) { tok = await ensureToken(true); if (tok) res = await run(tok); }
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+    if (!res.ok) throw new Error(data?.error || data?.message || `Lỗi HTTP ${res.status}`);
+    return data;
+  }
+
+  function renderShell() {
+    document.getElementById('topTabs').innerHTML = MODULES.map(m => `<button type="button" class="vc-top-tab ${state.tab === m.key ? 'active' : ''}" data-tab="${m.key}">${esc(m.label)}</button>`).join('');
+    document.querySelectorAll('#topTabs .vc-top-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+    const mod = MODULES.find(m => m.key === state.tab) || MODULES[0];
+    document.getElementById('sidebarTitle').textContent = mod.label;
+    document.getElementById('sidebar').classList.toggle('collapsed', state.collapsed);
+    const q = state.navFilter.trim().toLowerCase();
+    const items = mod.items.filter(it => !q || it.label.toLowerCase().includes(q));
+    document.getElementById('subNav').innerHTML = items.map(it => `<button type="button" class="vc-sublink ${state.page === it.key ? 'active' : ''}" data-page="${it.key}">${ICONS[it.icon] || ''}<span>${esc(it.label)}</span></button>`).join('');
+    document.querySelectorAll('#subNav .vc-sublink').forEach(b => { b.onclick = () => { state.page = b.dataset.page; renderPage(); }; });
+    const activeItem = mod.items.find(it => it.key === state.page) || mod.items[0];
+    document.getElementById('bcGroup').textContent = mod.label;
+    document.getElementById('bcPage').textContent = activeItem.label;
+  }
+
+  function switchTab(k) { const m = MODULES.find(x => x.key === k) || MODULES[0]; state.tab = m.key; state.page = m.defaultPage; state.navFilter = ''; document.getElementById('sidebarSearch').value = ''; renderPage(); }
+  function jumpTo(t, p) { state.tab = t; state.page = p; renderPage(); }
+  function closeDrawer() { document.getElementById('drawerHost').innerHTML = ''; }
+  function closeModal() { document.getElementById('modalHost').innerHTML = ''; }
+  function openDrawer(title, body, foot) {
+    document.getElementById('drawerHost').innerHTML = `<div class="drawer-bg" id="drawerBg"><aside class="drawer"><div class="drawer-head"><h2>${esc(title)}</h2><button type="button" class="btn xs gray" id="btnCD">Đóng</button></div><div class="drawer-body">${body}</div><div class="drawer-foot">${foot || '<button class="btn gray sm" id="btnFC">Đóng</button>'}</div></aside></div>`;
+    document.getElementById('drawerBg').onclick = e => { if (e.target.id === 'drawerBg') closeDrawer(); };
+    document.getElementById('btnCD').onclick = closeDrawer;
+    if (document.getElementById('btnFC')) document.getElementById('btnFC').onclick = closeDrawer;
+  }
+  function openModal(title, body, foot) {
+    document.getElementById('modalHost').innerHTML = `<div class="modal-bg" id="modalBg"><div class="modal"><div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="btn xs gray" id="btnCM">Đóng</button></div><div class="modal-body">${body}</div><div class="modal-foot">${foot || ''}</div></div></div>`;
+    document.getElementById('modalBg').onclick = e => { if (e.target.id === 'modalBg') closeModal(); };
+    document.getElementById('btnCM').onclick = closeModal;
+  }
+
+  function barChartSvg(data) {
+    if (!data || !data.length) return '<div class="muted">Chưa có dữ liệu khung giờ</div>';
+    const max = Math.max(1, ...data.map(d => d.count));
+    const w = 520, h = 200, padL = 34, padB = 28, padT = 18, padR = 12, cw = w - padL - padR, ch = h - padT - padB;
+    const step = cw / data.length, bw = Math.min(34, step * 0.56);
+    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block">
+      ${[0, .5, 1].map(t => `<line x1="${padL}" y1="${padT + ch * (1 - t)}" x2="${w - padR}" y2="${padT + ch * (1 - t)}" stroke="#e2e8f0" stroke-dasharray="${t === 0 ? '' : '3 3'}"/>`).join('')}
+      ${data.map((d, i) => {
+        const bh = Math.max(3, (d.count / max) * ch), x = padL + i * step + (step - bw) / 2, y = padT + ch - bh;
+        return `<g><rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="5" fill="#0284c7" opacity="0.9"/><text x="${x + bw / 2}" y="${y - 5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">${d.count}</text><text x="${x + bw / 2}" y="${h - 8}" text-anchor="middle" font-size="10.5" fill="#64748b">${esc(d.hour)}</text></g>`;
+      }).join('')}</svg>`;
+  }
+
+  function donutChartSvg(slices) {
+    const total = slices.reduce((a, b) => a + b.value, 0), denom = total || 1, r = 54, c = 2 * Math.PI * r; let off = 0;
+    const arcs = slices.map(s => { const f = s.value / denom; const el = `<circle cx="80" cy="80" r="${r}" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${f * c} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"/>`; off += f * c; return el; }).join('');
+    return `<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><svg width="160" height="160" viewBox="0 0 160 160"><circle cx="80" cy="80" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="20"/>${arcs}<text x="80" y="76" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">${total}</text><text x="80" y="94" text-anchor="middle" font-size="10.5" fill="#64748b">Lịch hẹn</text></svg><div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:130px">${slices.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px"><span style="display:inline-flex;align-items:center;gap:7px"><span style="width:9px;height:9px;border-radius:3px;background:${s.color}"></span>${esc(s.label)}</span><b class="tnum">${s.value}</b></div>`).join('')}</div></div>`;
+  }
+
+  async function renderPage() {
+    renderShell();
+    const ws = document.getElementById('workspace');
+    ws.innerHTML = '<div class="card"><span class="muted">Đang tải dữ liệu...</span></div>';
+    try {
+      if (state.page === 'dashboard') await pageDashboard(ws);
+      else if (state.page === 'portal') pageCustomerPortal(ws);
+      else if (state.page === 'list') await pageAppointments(ws);
+      else if (state.page === 'slots') await pageSlots(ws);
+      else if (state.page === 'bays') await pageBays(ws);
+      else if (state.page === 'engineers') await pageEngineers(ws);
+      else if (state.page === 'reminders') await pageReminders(ws);
+    } catch (e) {
+      ws.innerHTML = `<div class="card"><div class="flash err"><span>${esc(e.message)}</span></div></div>`;
+    }
+  }
+
+  function openNewBookingModal(onSaved) {
+    const defTime = new Date(Date.now() + 2 * 3600000);
+    const localIso = new Date(defTime.getTime() - defTime.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    openModal('Đặt lịch hẹn dịch vụ mới', `
+      <div class="form-grid">
+        <div><label>Tên khách hàng *</label><input id="bkName" placeholder="Nguyễn Văn A" /></div>
+        <div><label>Số điện thoại *</label><input id="bkPhone" placeholder="0901234567" /></div>
+        <div><label>Biển số xe</label><input id="bkPlate" placeholder="30K-123.45" /></div>
+        <div><label>Số khung VIN</label><input id="bkVin" placeholder="KMH..." /></div>
+        <div><label>Loại dịch vụ</label><select id="bkType"><option value="Bảo dưỡng">Bảo dưỡng định kỳ</option><option value="Sửa chữa">Sửa chữa chung</option><option value="Bảo hành">Bảo hành</option><option value="Đồng sơn">Đồng sơn</option></select></div>
+        <div><label>Thời gian hẹn *</label><input id="bkAt" type="datetime-local" value="${localIso}" /></div>
+        <div><label>Mã xưởng</label><input id="bkDealer" value="VN001" /></div>
+        <div><label>Khoang dự kiến</label><input id="bkBay" placeholder="KHOANG-01 (tùy chọn)" /></div>
+      </div>
+      <div style="margin-top:10px"><label>Yêu cầu của khách</label><textarea id="bkNote" rows="2"></textarea></div>`,
+      `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Tạo lịch hẹn</button>`);
+    document.getElementById('mC').onclick = closeModal;
+    document.getElementById('mS').onclick = async () => {
+      try {
+        const res = await api('/api/book', { public: true, method: 'POST', body: {
+          customerName: document.getElementById('bkName').value, phone: document.getElementById('bkPhone').value,
+          plate: document.getElementById('bkPlate').value || null, vin: document.getElementById('bkVin').value || null,
+          serviceType: document.getElementById('bkType').value, preferredAt: document.getElementById('bkAt').value,
+          dealerCode: document.getElementById('bkDealer').value, bayCode: document.getElementById('bkBay').value || null,
+          note: document.getElementById('bkNote').value || null
+        }});
+        closeModal(); flash(true, `Đã tạo lịch hẹn ${res.code} thành công.`); onSaved(res);
+      } catch (e) { flash(false, e.message); }
+    };
+  }
+
+  async function pageDashboard(ws) {
+    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnDashBook">+ Đặt lịch hẹn mới</button><button class="btn ghost sm" id="btnDashList">Danh sách lịch hẹn →</button>`;
+    document.getElementById('btnDashBook').onclick = () => openNewBookingModal(() => renderPage());
+    document.getElementById('btnDashList').onclick = () => jumpTo('appointments', 'list');
+
+    const [st, care, appts] = await Promise.all([api('/api/stats'), api('/api/care-stats'), api('/api/appointments')]);
+    state.cache.appts = appts.items || [];
+    const slices = [
+      { label: 'Chờ xác nhận', value: st.requested || 0, color: '#d97706' },
+      { label: 'Đã xác nhận', value: st.confirmed || 0, color: '#0284c7' },
+      { label: 'Đã tiếp nhận (RO)', value: st.checkedIn || 0, color: '#2563eb' },
+      { label: 'Hoàn tất', value: st.done || 0, color: '#059669' }
+    ];
+    ws.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi" data-nav="appointments:list"><div class="kpi-top"><span class="kpi-label">Tổng lịch hẹn</span><div class="kpi-icon">${ICONS.calendar}</div></div><div class="kpi-val">${st.total}</div><div class="kpi-sub">Chờ xác nhận: ${st.requested} · Đã xác nhận: ${st.confirmed}</div></div>
+        <div class="kpi" data-nav="appointments:list"><div class="kpi-top"><span class="kpi-label">Đang tại xưởng (RO)</span><div class="kpi-icon">${ICONS.wrench}</div></div><div class="kpi-val">${st.checkedIn}</div><div class="kpi-sub">Hoàn tất: ${st.done} · Không đến: ${st.noShow}</div></div>
+        <div class="kpi" data-nav="workshop:bays"><div class="kpi-top"><span class="kpi-label">Khoang &amp; Kỹ thuật viên</span><div class="kpi-icon">${ICONS.users}</div></div><div class="kpi-val">${st.baysActive || 0} / ${st.engineersActive || 0}</div><div class="kpi-sub">Khoang hoạt động / KTV trực</div></div>
+        <div class="kpi" data-nav="care:reminders"><div class="kpi-top"><span class="kpi-label">Chăm sóc KH (Quá hạn)</span><div class="kpi-icon">${ICONS.bell}</div></div><div class="kpi-val">${care.pending || 0} <span style="font-size:14px;color:var(--err)">(${care.overdue || 0} quá hạn)</span></div><div class="kpi-sub">Đã chuyển lịch: ${care.booked || 0} / ${care.total || 0}</div></div>
+      </div>
+      <div class="charts-grid">
+        <div class="card"><div class="card-header"><h3 class="card-title">Phân bổ lịch hẹn theo khung giờ</h3><span class="muted">Khung giờ cao điểm trong ngày</span></div>${barChartSvg(st.byHour || [])}</div>
+        <div class="card"><div class="card-header"><h3 class="card-title">Trạng thái xử lý lịch hẹn</h3><span class="muted">Tiến độ xưởng</span></div>${donutChartSvg(slices)}</div>
+      </div>
+      <div class="card"><div class="card-header"><h3 class="card-title">Lịch hẹn gần nhất</h3><span class="muted">Bấm vào dòng để điều phối &amp; check-in RO</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số</th><th>Dịch vụ</th><th>Thời gian hẹn</th><th>KTV / Khoang</th><th>Số RO</th><th>Trạng thái</th></tr></thead>
+        <tbody>${state.cache.appts.slice(0, 8).map(a => `<tr class="clickable" data-code="${esc(a.code)}">
+          <td class="mono"><b>${esc(a.code)}</b></td><td><b>${esc(a.customerName)}</b><div class="muted">${esc(a.phone)}</div></td>
+          <td class="mono">${esc(a.plate || '—')}</td><td>${esc(a.serviceType)}</td><td class="mono">${fmtDT(a.preferredAt)}</td>
+          <td>${esc(a.engineer || '—')}<div class="muted mono">${esc(a.bayCode || '—')}</div></td>
+          <td class="mono">${esc(a.roNo || '—')}</td><td>${statusBadge(a.status)}</td>
+        </tr>`).join('')}</tbody></table></div>
+      </div>`;
+    ws.querySelectorAll('.kpi[data-nav]').forEach(k => { k.onclick = () => { const [t, p] = k.dataset.nav.split(':'); jumpTo(t, p); }; });
+    ws.querySelectorAll('tr[data-code]').forEach(tr => { tr.onclick = () => openApptDrawer(tr.dataset.code); });
+  }
+
+  function pageCustomerPortal(ws) {
+    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnPortBook">+ Đặt lịch trực tuyến</button>`;
+    document.getElementById('btnPortBook').onclick = () => openNewBookingModal((r) => { document.getElementById('pCode').value = r.code; lookup(); });
+    ws.innerHTML = `<div class="card"><div class="card-header"><h3 class="card-title">Cổng Tra cứu Trạng thái Lịch hẹn Khách hàng</h3></div>
+      <div class="row"><input id="pCode" placeholder="Nhập mã lịch hẹn (VD: AP26030101)" value="AP26030101" style="max-width:340px" /><button class="btn" id="btnLookupAppt">Tra cứu mã hẹn</button></div>
+      <div id="pRes" style="margin-top:16px"></div></div>`;
+    const lookup = async () => {
+      const code = document.getElementById('pCode').value.trim();
+      const box = document.getElementById('pRes');
+      if (!code) return;
+      try {
+        const d = await api('/api/book/' + encodeURIComponent(code), { public: true });
+        box.innerHTML = `<div class="dl">
+          <div class="dl-item"><span class="k">Mã hẹn</span><span class="v mono">${esc(d.code)}</span></div>
+          <div class="dl-item"><span class="k">Khách hàng</span><span class="v">${esc(d.customerName)}</span></div>
+          <div class="dl-item"><span class="k">Dịch vụ / Biển số</span><span class="v">${esc(d.serviceType)} · ${esc(d.plate || '—')}</span></div>
+          <div class="dl-item"><span class="k">Thời gian hẹn</span><span class="v mono">${fmtDT(d.preferredAt)}</span></div>
+          <div class="dl-item"><span class="k">KTV / Khoang</span><span class="v">${esc(d.engineer || 'Chưa gán')} · ${esc(d.bayCode || '—')}</span></div>
+          <div class="dl-item"><span class="k">Trạng thái / Số RO</span><span class="v">${statusBadge(d.status)} ${d.roNo ? `<span class="mono">(${esc(d.roNo)})</span>` : ''}</span></div>
+        </div>`;
+      } catch (e) { box.innerHTML = `<div class="flash err"><span>Không tìm thấy mã lịch hẹn ${esc(code)}.</span></div>`; }
+    };
+    document.getElementById('btnLookupAppt').onclick = lookup;
+    lookup();
+  }
+
+  async function pageAppointments(ws) {
+    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnNewAppt">+ Tạo lịch hẹn</button>`;
+    document.getElementById('btnNewAppt').onclick = () => openNewBookingModal(() => pageAppointments(ws));
+    const qs = new URLSearchParams();
+    if (state.filters.status) qs.set('status', state.filters.status);
+    if (state.filters.date) qs.set('date', state.filters.date);
+    const [res, engs, bays] = await Promise.all([api('/api/appointments?' + qs.toString()), api('/api/engineers'), api('/api/bays')]);
+    state.cache.appts = res.items || [];
+    state.cache.engineers = engs.items || [];
+    state.cache.bays = bays.items || [];
+
+    ws.innerHTML = `
+      <div class="filter-bar">
+        <div class="f-item" style="max-width:200px"><label>Trạng thái</label><select id="fStatus"><option value="">Tất cả</option><option value="Requested" ${state.filters.status === 'Requested' ? 'selected' : ''}>Chờ xác nhận</option><option value="Confirmed" ${state.filters.status === 'Confirmed' ? 'selected' : ''}>Đã xác nhận</option><option value="CheckedIn" ${state.filters.status === 'CheckedIn' ? 'selected' : ''}>Đã tiếp nhận</option><option value="Done" ${state.filters.status === 'Done' ? 'selected' : ''}>Hoàn tất</option><option value="Cancelled" ${state.filters.status === 'Cancelled' ? 'selected' : ''}>Đã hủy</option></select></div>
+        <div class="f-item" style="max-width:180px"><label>Ngày hẹn</label><input id="fDate" type="date" value="${esc(state.filters.date)}" /></div>
+        <button class="btn sm" id="btnApptFilter">Lọc lịch hẹn</button>
+      </div>
+      <div class="card" style="padding:0"><div class="table-wrap"><table>
+        <thead><tr><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số / VIN</th><th>Dịch vụ</th><th>Thời gian</th><th>KTV / Khoang</th><th>Số RO</th><th>Trạng thái</th></tr></thead>
+        <tbody>${state.cache.appts.map(a => `<tr class="clickable" data-code="${esc(a.code)}">
+          <td class="mono"><b>${esc(a.code)}</b></td><td><b>${esc(a.customerName)}</b><div class="muted">${esc(a.phone)}</div></td>
+          <td class="mono">${esc(a.plate || '—')}<div class="muted">${esc(a.vin || '')}</div></td>
+          <td>${esc(a.serviceType)}<div class="muted tnum">${a.estimatedMinutes || 60}p · ${fmtMoney(a.estimatedCost)}</div></td>
+          <td class="mono">${fmtDT(a.preferredAt)}</td>
+          <td>${esc(a.engineer || '—')}<div class="muted mono">${esc(a.bayCode || '—')}</div></td>
+          <td class="mono">${esc(a.roNo || '—')}</td><td>${statusBadge(a.status)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+    document.getElementById('btnApptFilter').onclick = () => { state.filters.status = document.getElementById('fStatus').value; state.filters.date = document.getElementById('fDate').value; pageAppointments(ws); };
+    ws.querySelectorAll('tr[data-code]').forEach(tr => { tr.onclick = () => openApptDrawer(tr.dataset.code); });
+  }
+
+  async function openApptDrawer(code) {
+    const [a, engs, bays] = await Promise.all([api('/api/appointments/' + encodeURIComponent(code)), api('/api/engineers'), api('/api/bays')]);
+    const idx = { Requested: 0, Confirmed: 1, CheckedIn: 2, Done: 3 }[a.status] ?? 0;
+    const steps = ['Khách đặt lịch', 'Xác nhận & Gán khoang', 'Check-in (Sinh RO)', 'Hoàn tất dịch vụ'];
+    const stepper = `<div class="stepper">${steps.map((s, i) => `<div class="step-node ${i < idx ? 'done' : i === idx ? 'active' : ''}"><div class="step-dot">${i < idx ? '✓' : i + 1}</div><span class="step-label">${s}</span>${i < 3 ? '<div class="step-line"></div>' : ''}</div>`).join('')}</div>`;
+    const engOpts = (engs.items || []).map(e => `<option value="${esc(e.name)}" ${a.engineer === e.name ? 'selected' : ''}>${esc(e.name)} (${esc(e.skill || '')})</option>`).join('');
+    const bayOpts = (bays.items || []).map(b => `<option value="${esc(b.code)}" ${a.bayCode === b.code ? 'selected' : ''}>${esc(b.code)} — ${esc(b.name)}</option>`).join('');
+
+    let actHtml = '';
+    if (a.status === 'Requested') {
+      actHtml = `<div class="section-h">Xác nhận &amp; Phân công xưởng</div>
+        <div class="form-grid">
+          <div><label>Kỹ thuật viên</label><select id="apEng"><option value="">— Chọn KTV —</option>${engOpts}</select></div>
+          <div><label>Khoang dịch vụ</label><select id="apBay"><option value="">— Chọn khoang —</option>${bayOpts}</select></div>
+          <div><label>Cố vấn dịch vụ</label><input id="apAdv" value="${esc(a.advisorName || 'CVDV Lê Thị Hương')}" /></div>
+        </div>`;
+    } else if (a.status === 'Confirmed') {
+      actHtml = `<div class="section-h">Tiếp nhận xe tại xưởng (Sinh lệnh sửa chữa RO)</div>
+        <div class="form-grid"><div><label>Mã RO (để trống tự sinh)</label><input id="apRo" placeholder="RO2603..." /></div><div><label>Khoang thực hiện</label><select id="apBayCi">${bayOpts}</select></div></div>`;
+    }
+
+    const footBtns = a.status === 'Requested'
+      ? `<button class="btn danger sm" id="apCancel">Hủy lịch</button><button class="btn sm" id="apConfirm">Xác nhận lịch hẹn</button>`
+      : a.status === 'Confirmed'
+      ? `<button class="btn warning sm" id="apNoShow">Đánh dấu Không đến</button><button class="btn danger sm" id="apCancel">Hủy lịch</button><button class="btn success sm" id="apCheckIn">Check-in &amp; Sinh RO</button>`
+      : a.status === 'CheckedIn'
+      ? `<button class="btn success sm" id="apDone">Hoàn tất dịch vụ</button>` : '';
+
+    openDrawer(`Lịch hẹn ${a.code}`, `
+      <div class="row" style="margin-bottom:10px">${statusBadge(a.status)} ${a.roNo ? `<span class="badge primary mono">${esc(a.roNo)}</span>` : ''}</div>
+      ${stepper}
+      <div class="dl">
+        <div class="dl-item"><span class="k">Khách hàng / SĐT</span><span class="v">${esc(a.customerName)} · ${esc(a.phone)}</span></div>
+        <div class="dl-item"><span class="k">Biển số / VIN</span><span class="v mono">${esc(a.plate || '—')} · ${esc(a.vin || '—')}</span></div>
+        <div class="dl-item"><span class="k">Dịch vụ / Dự kiến</span><span class="v">${esc(a.serviceType)} (${a.estimatedMinutes || 60}p · ${fmtMoney(a.estimatedCost)})</span></div>
+        <div class="dl-item"><span class="k">Thời gian hẹn</span><span class="v mono">${fmtDT(a.preferredAt)}</span></div>
+        <div class="dl-item"><span class="k">KTV / Khoang</span><span class="v">${esc(a.engineer || '—')} · ${esc(a.bayCode || '—')}</span></div>
+        <div class="dl-item"><span class="k">Cố vấn dịch vụ</span><span class="v">${esc(a.advisorName || '—')}</span></div>
+      </div>
+      ${a.note ? `<div class="section-h">Ghi chú</div><p>${esc(a.note)}</p>` : ''}
+      ${actHtml}`, `<button class="btn gray sm" id="btnFC">Đóng</button>${footBtns}`);
+
+    if (document.getElementById('apConfirm')) document.getElementById('apConfirm').onclick = async () => {
+      try { await api(`/api/appointments/${encodeURIComponent(a.code)}/confirm`, { method: 'POST', body: { engineer: document.getElementById('apEng').value, bayCode: document.getElementById('apBay').value || null, advisorName: document.getElementById('apAdv').value } }); flash(true, 'Đã xác nhận lịch hẹn.'); await openApptDrawer(a.code); renderPage(); } catch (e) { flash(false, e.message); }
+    };
+    if (document.getElementById('apCheckIn')) document.getElementById('apCheckIn').onclick = async () => {
+      try { await api(`/api/appointments/${encodeURIComponent(a.code)}/checkin`, { method: 'POST', body: { roNo: document.getElementById('apRo').value || null, bayCode: document.getElementById('apBayCi')?.value || null } }); flash(true, 'Đã check-in và sinh mã RO.'); await openApptDrawer(a.code); renderPage(); } catch (e) { flash(false, e.message); }
+    };
+    if (document.getElementById('apDone')) document.getElementById('apDone').onclick = async () => {
+      try { await api(`/api/appointments/${encodeURIComponent(a.code)}/done`, { method: 'POST' }); flash(true, 'Đã hoàn tất dịch vụ.'); await openApptDrawer(a.code); renderPage(); } catch (e) { flash(false, e.message); }
+    };
+    if (document.getElementById('apCancel')) document.getElementById('apCancel').onclick = async () => {
+      try { await api(`/api/appointments/${encodeURIComponent(a.code)}/cancel`, { method: 'POST' }); flash(true, 'Đã hủy lịch hẹn.'); await openApptDrawer(a.code); renderPage(); } catch (e) { flash(false, e.message); }
+    };
+    if (document.getElementById('apNoShow')) document.getElementById('apNoShow').onclick = async () => {
+      try { await api(`/api/appointments/${encodeURIComponent(a.code)}/cancel?noShow=true`, { method: 'POST' }); flash(true, 'Đã ghi nhận Không đến.'); await openApptDrawer(a.code); renderPage(); } catch (e) { flash(false, e.message); }
+    };
+  }
+
+  async function pageSlots(ws) {
+    const today = new Date().toISOString().slice(0, 10);
+    const [slots, cal] = await Promise.all([api('/api/slots?date=' + today), api('/api/calendar?date=' + today)]);
+    document.getElementById('subbarActions').innerHTML = '';
+    ws.innerHTML = `
+      <div class="card"><div class="card-header"><h3 class="card-title">Công suất khung giờ ngày ${esc(slots.date)}</h3><span class="muted">Tổng công suất: ${slots.totalCapacityPerSlot} khoang / giờ</span></div>
+        <div class="slots-grid">${(slots.hours || []).map(h => `<div class="slot-card ${h.available === 0 ? 'full' : ''}">
+          <div class="mono" style="font-weight:700;font-size:15px">${esc(h.hour)}</div>
+          <div class="muted">Đã đặt: <b>${h.booked}</b>/${h.capacity}</div>
+          <div style="margin-top:4px">${h.available > 0 ? `<span class="badge success">Còn ${h.available} chỗ</span>` : `<span class="badge danger">Kín chỗ</span>`}</div>
+        </div>`).join('')}</div>
+      </div>
+      <div class="card"><div class="card-header"><h3 class="card-title">Lịch tiếp nhận trong ngày (${cal.count})</h3></div>
+        <div class="table-wrap"><table><thead><tr><th>Giờ</th><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số</th><th>Dịch vụ</th><th>KTV / Khoang</th><th>Trạng thái</th></tr></thead>
+        <tbody>${(cal.slots || []).map(s => `<tr class="clickable" data-code="${esc(s.code)}"><td class="mono">${fmtDT(s.time)}</td><td class="mono"><b>${esc(s.code)}</b></td><td>${esc(s.customerName)}</td><td class="mono">${esc(s.plate || '—')}</td><td>${esc(s.serviceType)}</td><td>${esc(s.engineer || '—')} · ${esc(s.bayCode || '—')}</td><td>${statusBadge(s.status)}</td></tr>`).join('')}
+        ${(cal.slots || []).length === 0 ? '<tr><td colspan="7" class="muted">Chưa có lịch hẹn hôm nay.</td></tr>' : ''}</tbody></table></div>
+      </div>`;
+    ws.querySelectorAll('tr[data-code]').forEach(tr => { tr.onclick = () => openApptDrawer(tr.dataset.code); });
+  }
+
+  async function pageBays(ws) {
+    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnNewBay">+ Thêm khoang dịch vụ</button>`;
+    document.getElementById('btnNewBay').onclick = () => {
+      openModal('Thêm / Cập nhật Khoang dịch vụ', `<div class="form-grid"><div><label>Mã khoang *</label><input id="byCode" placeholder="KHOANG-05" /></div><div><label>Tên khoang *</label><input id="byName" placeholder="Khoang Bảo dưỡng 05" /></div><div><label>Loại khoang</label><input id="byType" value="Bảo dưỡng nhanh" /></div><div><label>Công suất / khung giờ</label><input id="byCap" type="number" value="1" /></div></div>`, `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Lưu</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try { await api('/api/bays', { method: 'POST', body: { code: document.getElementById('byCode').value, name: document.getElementById('byName').value, bayType: document.getElementById('byType').value, capacityPerSlot: Number(document.getElementById('byCap').value || 1) } }); closeModal(); flash(true, 'Đã lưu khoang dịch vụ.'); pageBays(ws); } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/bays');
+    state.cache.bays = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Mã khoang</th><th>Tên khoang</th><th>Chuyên môn</th><th>Đại lý</th><th>Công suất / giờ</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.bays.map(b => `<tr class="clickable" data-code="${esc(b.code)}"><td class="mono"><b>${esc(b.code)}</b></td><td>${esc(b.name)}</td><td>${esc(b.bayType)}</td><td class="mono">${esc(b.dealerCode)}</td><td class="tnum">${b.capacityPerSlot} xe/giờ</td><td>${b.active ? '<span class="badge success">Hoạt động</span>' : '<span class="badge danger">Khóa</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-code]').forEach(tr => {
+      tr.onclick = () => {
+        const b = state.cache.bays.find(x => x.code === tr.dataset.code);
+        openDrawer(`Khoang ${b.code}`, `<div class="dl"><div class="dl-item"><span class="k">Tên khoang</span><span class="v">${esc(b.name)}</span></div><div class="dl-item"><span class="k">Loại</span><span class="v">${esc(b.bayType)}</span></div><div class="dl-item"><span class="k">Công suất</span><span class="v">${b.capacityPerSlot} xe / giờ</span></div><div class="dl-item"><span class="k">Đại lý</span><span class="v mono">${esc(b.dealerCode)}</span></div></div>`);
+      };
+    });
+  }
+
+  async function pageEngineers(ws) {
+    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnNewEng">+ Thêm Kỹ thuật viên</button>`;
+    document.getElementById('btnNewEng').onclick = () => {
+      openModal('Thêm Kỹ thuật viên', `<div class="form-grid"><div><label>Mã KTV *</label><input id="egCode" placeholder="KTV-05" /></div><div><label>Họ tên *</label><input id="egName" /></div><div><label>Chuyên môn</label><input id="egSkill" value="Bảo dưỡng" /></div><div><label>Xưởng</label><input id="egDealer" value="VN001" /></div></div>`, `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Lưu</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try { await api('/api/engineers', { method: 'POST', body: { code: document.getElementById('egCode').value, name: document.getElementById('egName').value, skill: document.getElementById('egSkill').value, dealerCode: document.getElementById('egDealer').value } }); closeModal(); flash(true, 'Đã thêm KTV.'); pageEngineers(ws); } catch (e) { flash(false, e.message); }
+      };
+    };
+    const today = new Date().toISOString().slice(0, 10);
+    const res = await api('/api/engineers/workload?date=' + today);
+    state.cache.engineers = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Mã KTV</th><th>Họ tên</th><th>Kỹ năng chuyên môn</th><th>Xưởng</th><th class="right">Số xe đang phụ trách (${esc(res.date)})</th></tr></thead>
+      <tbody>${state.cache.engineers.map(e => `<tr class="clickable" data-code="${esc(e.code)}"><td class="mono"><b>${esc(e.code)}</b></td><td><b>${esc(e.name)}</b></td><td>${esc(e.skill || '—')}</td><td class="mono">${esc(e.dealerCode)}</td><td class="right tnum"><span class="badge primary">${e.jobs} xe</span></td></tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-code]').forEach(tr => {
+      tr.onclick = () => {
+        const e = state.cache.engineers.find(x => x.code === tr.dataset.code);
+        openDrawer(`Kỹ thuật viên ${e.name}`, `<div class="dl"><div class="dl-item"><span class="k">Mã KTV</span><span class="v mono">${esc(e.code)}</span></div><div class="dl-item"><span class="k">Chuyên môn</span><span class="v">${esc(e.skill || '—')}</span></div><div class="dl-item"><span class="k">Xưởng trực</span><span class="v mono">${esc(e.dealerCode)}</span></div><div class="dl-item"><span class="k">Tải việc hôm nay</span><span class="v">${e.jobs} lịch hẹn</span></div></div>`);
+      };
+    });
+  }
+
+  async function pageReminders(ws) {
+    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnNewRem">+ Tạo nhắc CSKH</button>`;
+    document.getElementById('btnNewRem').onclick = () => {
+      openModal('Tạo nhắc chăm sóc khách hàng', `<div class="form-grid"><div><label>Khách hàng *</label><input id="rmName" /></div><div><label>SĐT *</label><input id="rmPhone" /></div><div><label>Biển số</label><input id="rmPlate" /></div><div><label>Loại nhắc</label><select id="rmType"><option value="Maintenance">Bảo dưỡng định kỳ</option><option value="Insurance">Gia hạn bảo hiểm</option><option value="WarrantyExpiry">Sắp hết bảo hành</option></select></div><div><label>Ngày đến hạn *</label><input id="rmDue" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div></div><div style="margin-top:10px"><label>Ghi chú</label><input id="rmNote" /></div>`, `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Tạo nhắc</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try { await api('/api/care', { method: 'POST', body: { customerName: document.getElementById('rmName').value, phone: document.getElementById('rmPhone').value, plate: document.getElementById('rmPlate').value || null, careType: document.getElementById('rmType').value, dueDate: document.getElementById('rmDue').value, note: document.getElementById('rmNote').value } }); closeModal(); flash(true, 'Đã tạo nhắc CSKH.'); pageReminders(ws); } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/care');
+    state.cache.reminders = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Khách hàng</th><th>Biển số</th><th>Phân loại</th><th>Ngày đến hạn</th><th>Mã hẹn tạo</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.reminders.map(r => `<tr class="clickable" data-id="${r.id}"><td><b>${esc(r.customerName)}</b><div class="muted">${esc(r.phone)}</div></td><td class="mono">${esc(r.plate || '—')}</td><td>${esc(r.careType)}</td><td class="mono">${fmtDate(r.dueDate)}</td><td class="mono">${esc(r.bookingCode || '—')}</td><td>${statusBadge(r.status)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-id]').forEach(tr => {
+      tr.onclick = () => {
+        const r = state.cache.reminders.find(x => String(x.id) === tr.dataset.id);
+        const canContact = r.status === 'Pending';
+        const canConvert = r.status !== 'Booked';
+        const btns = (canContact ? `<button class="btn ghost sm" id="rmContact">Đánh dấu đã gọi</button>` : '') + (canConvert ? `<button class="btn success sm" id="rmConv">Chuyển thành Lịch hẹn</button>` : '');
+        openDrawer(`Nhắc CSKH #${r.id} — ${r.customerName}`, `<div class="dl"><div class="dl-item"><span class="k">SĐT</span><span class="v">${esc(r.phone)}</span></div><div class="dl-item"><span class="k">Biển số</span><span class="v mono">${esc(r.plate || '—')}</span></div><div class="dl-item"><span class="k">Ngày đến hạn</span><span class="v">${fmtDate(r.dueDate)}</span></div><div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(r.status)}</span></div></div><p>${esc(r.note || 'Không có ghi chú.')}</p>`, `<button class="btn gray sm" id="btnFC">Đóng</button>${btns}`);
+        if (document.getElementById('rmContact')) document.getElementById('rmContact').onclick = async () => {
+          try { await api(`/api/care/${r.id}/contact`, { method: 'POST', body: { note: 'Đã gọi điện tư vấn lịch bảo dưỡng' } }); flash(true, 'Đã cập nhật trạng thái liên hệ.'); closeDrawer(); pageReminders(ws); } catch (e) { flash(false, e.message); }
+        };
+        if (document.getElementById('rmConv')) document.getElementById('rmConv').onclick = async () => {
+          try { const dt = new Date(Date.now() + 86400000).toISOString(); const res = await api(`/api/care/${r.id}/convert`, { method: 'POST', body: { preferredAt: dt, serviceType: 'Bảo dưỡng định kỳ', dealerCode: 'VN001' } }); flash(true, `Đã chuyển thành lịch hẹn ${res.bookingCode}.`); closeDrawer(); pageReminders(ws); } catch (e) { flash(false, e.message); }
+        };
+      };
+    });
+  }
+
+  function openCmdPalette() {
+    const items = MODULES.flatMap(m => m.items.map(it => ({ tab: m.key, page: it.key, label: it.label, group: m.label })));
+    openModal('Tìm nhanh phân hệ (Ctrl+K)', `<input id="cmdInp" class="cmd-input" placeholder="Gõ tên màn hình..." /><div class="cmd-list" id="cmdList"></div>`, '');
+    const renderList = (q) => {
+      const k = q.trim().toLowerCase();
+      document.getElementById('cmdList').innerHTML = items.filter(it => !k || `${it.label} ${it.group}`.toLowerCase().includes(k)).map(it => `<button type="button" class="cmd-item" data-tab="${it.tab}" data-page="${it.page}"><span><b>${esc(it.label)}</b></span><span class="muted">${esc(it.group)}</span></button>`).join('');
+      document.querySelectorAll('#cmdList .cmd-item').forEach(b => { b.onclick = () => { closeModal(); jumpTo(b.dataset.tab, b.dataset.page); }; });
+    };
+    document.getElementById('cmdInp').oninput = e => renderList(e.target.value);
+    renderList('');
+    setTimeout(() => document.getElementById('cmdInp').focus(), 40);
+  }
+
+  document.getElementById('btnHomeBrand').onclick = () => switchTab('overview');
+  document.getElementById('btnCollapse').onclick = () => { state.collapsed = !state.collapsed; renderShell(); };
+  document.getElementById('sidebarSearch').oninput = e => { state.navFilter = e.target.value; renderShell(); };
+  document.getElementById('btnCmdOpen').onclick = openCmdPalette;
+  document.getElementById('btnAuthStatus').onclick = () => {
+    openModal('Phiên xác thực & Cấu hình Xưởng', `<div class="form-grid"><div><label>API Key</label><input id="ak" value="${esc(localStorage.getItem('minibooking_apikey') || 'demo-booking')}" /></div><div><label>Bearer JWT</label><input id="tk" value="${esc(getStoredToken())}" /></div></div>`, `<button class="btn gray sm" id="mC">Đóng</button><button class="btn sm" id="mS">Lưu</button>`);
+    document.getElementById('mC').onclick = closeModal;
+    document.getElementById('mS').onclick = () => { localStorage.setItem('minibooking_apikey', document.getElementById('ak').value.trim() || 'demo-booking'); const t = document.getElementById('tk').value.trim(); if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); closeModal(); updateAuthBtn(); renderPage(); };
+  };
+  window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); } else if (e.key === 'Escape') { closeDrawer(); closeModal(); } });
+
+  ensureToken(false).then(() => { updateAuthBtn(); renderPage(); });
+})();
+</script>
+</body>
+</html>

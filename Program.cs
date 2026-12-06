@@ -57,6 +57,28 @@ app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
+// Same-origin helper cho giao diện khi chạy kiểm thử SSO cục bộ (http://127.0.0.1 / localhost)
+app.MapGet("/api/auth/sso-token", async (string? sub, string? name, string? role) =>
+{
+    if (!ssoAuthority.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        && !ssoAuthority.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
+        return Results.NotFound(new { error = "Chỉ hỗ trợ SSO cục bộ." });
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        var uSub = Uri.EscapeDataString(string.IsNullOrWhiteSpace(sub) ? "kien" : sub.Trim());
+        var uName = Uri.EscapeDataString(string.IsNullOrWhiteSpace(name) ? "Kien" : name.Trim());
+        var uRole = Uri.EscapeDataString(string.IsNullOrWhiteSpace(role) ? "admin" : role.Trim());
+        var tok = (await http.GetStringAsync($"{ssoAuthority.TrimEnd('/')}/token?sub={uSub}&name={uName}&role={uRole}&raw=1")).Trim();
+        if (string.IsNullOrWhiteSpace(tok)) return Results.Problem("SSO trả về token rỗng.");
+        return Results.Ok(new { access_token = tok, token_type = "Bearer", authority = ssoAuthority });
+    }
+    catch (Exception ex)
+    {
+        return Results.Json(new { error = $"Không kết nối được SSO ({ssoAuthority}): {ex.Message}" }, statusCode: 502);
+    }
+}).AllowAnonymous();
+
 app.Use(async (ctx, next) =>
 {
     var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
@@ -81,7 +103,8 @@ app.MapPost("/api/book", async (BookDto dto, IBookingService svc) =>
     if (string.IsNullOrWhiteSpace(dto.CustomerName) || string.IsNullOrWhiteSpace(dto.Phone))
         return Results.BadRequest(new { error = "Cần CustomerName và Phone." });
     if (dto.PreferredAt == default) return Results.BadRequest(new { error = "Cần PreferredAt (thời gian mong muốn)." });
-    return Results.Ok(await svc.BookAsync(dto));
+    try { return Results.Ok(await svc.BookAsync(dto)); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 
 app.MapGet("/api/book/{code}", async (string code, IBookingService svc) =>
@@ -94,16 +117,30 @@ app.MapGet("/api/book/{code}", async (string code, IBookingService svc) =>
 app.MapGet("/api/appointments", async (IBookingService svc, string? status, string? dealer, string? date) =>
     Results.Ok(await svc.ListAsync(status, dealer, date))).RequireAuthorization();
 
+app.MapGet("/api/appointments/{code}", async (string code, IBookingService svc) =>
+{
+    var r = await svc.DetailAsync(code);
+    return r is null ? Results.NotFound(new { code, error = "Không thấy lịch hẹn." }) : Results.Ok(r);
+}).RequireAuthorization();
+
 app.MapPost("/api/appointments/{code}/confirm", async (string code, ConfirmDto dto, IBookingService svc) =>
 {
-    var r = await svc.ConfirmAsync(code, dto.Engineer);
-    return r is null ? Results.NotFound(new { code, error = "Không thấy lịch chờ xác nhận." }) : Results.Ok(r);
+    try
+    {
+        var r = await svc.ConfirmAsync(code, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không thấy lịch chờ xác nhận." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
 app.MapPost("/api/appointments/{code}/checkin", async (string code, CheckInDto dto, IBookingService svc) =>
 {
-    var r = await svc.CheckInAsync(code, dto.RoNo);
-    return r is null ? Results.NotFound(new { code, error = "Không thấy lịch để tiếp nhận." }) : Results.Ok(r);
+    try
+    {
+        var r = await svc.CheckInAsync(code, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không thấy lịch để tiếp nhận." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
 app.MapPost("/api/appointments/{code}/done", async (string code, IBookingService svc) =>
@@ -112,18 +149,32 @@ app.MapPost("/api/appointments/{code}/done", async (string code, IBookingService
     return r is null ? Results.NotFound(new { code, error = "Lịch chưa check-in." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/appointments/{code}/cancel", async (string code, IBookingService svc, bool? noShow) =>
+app.MapPost("/api/appointments/{code}/cancel", async (string code, IBookingService svc, bool? noShow, string? reason) =>
 {
-    var r = await svc.CancelAsync(code, noShow ?? false);
+    var r = await svc.CancelAsync(code, noShow ?? false, reason);
     return r is null ? Results.NotFound(new { code, error = "Không hủy được (đã xong/đã hủy)." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 app.MapGet("/api/calendar", async (string date, IBookingService svc, string? dealer) =>
     Results.Ok(await svc.CalendarAsync(date, dealer))).RequireAuthorization();
 
+app.MapGet("/api/slots", async (string? date, IBookingService svc, string? dealer) =>
+    Results.Ok(await svc.SlotsAsync(date ?? DateTime.Today.ToString("yyyy-MM-dd"), dealer)));
+
 app.MapGet("/api/stats", async (IBookingService svc) => Results.Ok(await svc.StatsAsync())).RequireAuthorization();
 
+// ---- Khoang dịch vụ (ServiceBay) ----
+app.MapGet("/api/bays", async (IBookingService svc, string? dealer) =>
+    Results.Ok(await svc.ListBaysAsync(dealer))).RequireAuthorization();
+
+app.MapPost("/api/bays", async (AddBayDto dto, IBookingService svc) =>
+    string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Name)
+        ? Results.BadRequest(new { error = "Cần Code và Name." }) : Results.Ok(await svc.AddBayAsync(dto))).RequireAuthorization();
+
 // ---- Kỹ thuật viên (Ser_Engineer): roster + tải công việc ----
+app.MapGet("/api/engineers", async (IBookingService svc, string? dealer) =>
+    Results.Ok(await svc.ListEngineersAsync(dealer))).RequireAuthorization();
+
 app.MapPost("/api/engineers", async (AddEngineerDto dto, IBookingService svc) =>
     string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Name)
         ? Results.BadRequest(new { error = "Cần Code và Name." }) : Results.Ok(await svc.AddEngineerAsync(dto))).RequireAuthorization();
