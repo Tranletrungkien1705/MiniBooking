@@ -17,7 +17,7 @@ public interface IBookingService
 {
     Task<object> BookAsync(BookDto dto);        // công khai (khách)
     Task<object?> StatusAsync(string code);     // công khai
-    Task<object> ListAsync(string? status, string? dealer, string? date);
+    Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null);
     Task<object?> DetailAsync(string code);
     Task<object?> ConfirmAsync(string code, ConfirmDto dto);
     Task<object?> CheckInAsync(string code, CheckInDto dto);
@@ -98,13 +98,21 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         return new { a.Code, a.CustomerName, a.Plate, a.ServiceType, a.PreferredAt, status = a.Status.ToString(), statusText = Text(a.Status), a.Engineer, a.BayCode, a.AdvisorName, a.RoNo };
     }
 
-    public async Task<object> ListAsync(string? status, string? dealer, string? date)
+    public async Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null)
     {
-        var q = db.Appointments.Where(a => a.OrgId == Org);
-        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ApptStatus>(status, true, out var st)) q = q.Where(a => a.Status == st);
-        if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(a => a.DealerCode == dealer.Trim());
-        if (!string.IsNullOrWhiteSpace(date) && DateTime.TryParse(date, out var d)) q = q.Where(a => a.PreferredAt.Date == d.Date);
-        var items = await q.OrderByDescending(a => a.PreferredAt).Take(500).Select(a => new
+        var query = db.Appointments.Where(a => a.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ApptStatus>(status, true, out var st)) query = query.Where(a => a.Status == st);
+        if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(a => a.DealerCode == dealer.Trim());
+        if (!string.IsNullOrWhiteSpace(date) && DateTime.TryParse(date, out var d)) query = query.Where(a => a.PreferredAt.Date == d.Date);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var kw = $"%{q.Trim()}%";
+            var isPg = db.Database.IsNpgsql();
+            query = isPg
+                ? query.Where(a => EF.Functions.ILike(a.Code, kw) || EF.Functions.ILike(a.CustomerName, kw) || EF.Functions.ILike(a.Phone, kw) || (a.Plate != null && EF.Functions.ILike(a.Plate, kw)) || EF.Functions.ILike(a.ServiceType, kw))
+                : query.Where(a => EF.Functions.Like(a.Code, kw) || EF.Functions.Like(a.CustomerName, kw) || EF.Functions.Like(a.Phone, kw) || (a.Plate != null && EF.Functions.Like(a.Plate, kw)) || EF.Functions.Like(a.ServiceType, kw));
+        }
+        var items = await query.OrderByDescending(a => a.PreferredAt).Take(500).Select(a => new
         {
             a.Code, a.CustomerName, a.Phone, a.Vin, a.Plate, a.ServiceType, a.PreferredAt,
             a.DealerCode, a.Engineer, a.BayCode, a.AdvisorName, a.EstimatedMinutes, a.EstimatedCost,
