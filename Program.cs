@@ -8,8 +8,10 @@ using Microsoft.IdentityModel.Tokens;
 using MiniBooking.Data;
 using MiniBooking.Models;
 using MiniBooking.Services;
+using QuestPDF.Infrastructure;
 using Serilog;
 
+QuestPDF.Settings.License = LicenseType.Community;
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minibooking");
@@ -27,6 +29,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddHttpClient();
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
@@ -350,9 +353,43 @@ app.MapPost("/api/import/appointments", async (List<ImportApptDto> rows, AppDbCo
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
+// ---- Export Excel (.xlsx) & PDF (.pdf) ----
+app.MapGet("/api/v1/export/bookings.xlsx", async (IExportService exp, string? status, string? dealer, string? date, string? q, CancellationToken ct) =>
+{
+    var bytes = await exp.ExportBookingsExcelAsync(status, dealer, date, q, ct);
+    return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"lich-hen-xuong-{DateTime.Now:yyyyMMdd}.xlsx");
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/export/bookings.pdf", async (IExportService exp, string? status, string? dealer, string? date, string? q, CancellationToken ct) =>
+{
+    var bytes = await exp.ExportBookingsPdfAsync(status, dealer, date, q, ct);
+    return Results.File(bytes, "application/pdf", $"lich-hen-xuong-{DateTime.Now:yyyyMMdd}.pdf");
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/export/bookings/{id}/slip.pdf", async (string id, IExportService exp, CancellationToken ct) =>
+{
+    var bytes = await exp.ExportBookingSlipPdfAsync(id, ct);
+    return bytes is null ? Results.NotFound(new { id, error = "Không tìm thấy lịch hẹn." })
+        : Results.File(bytes, "application/pdf", $"phieu-hen-{id}.pdf");
+}).RequireAuthorization();
+
+app.MapPost("/api/v1/export/table.xlsx", (ExportTableRequest req, IExportService exp) =>
+{
+    if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
+    return Results.File(exp.ExportTableExcel(req), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "du-lieu.xlsx");
+}).RequireAuthorization();
+
+app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService exp) =>
+{
+    if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
+    return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu.pdf");
+}).RequireAuthorization();
+
 app.Run();
 
 record LoginDto(string? Email, string? Password);
 record RegisterOrgDto(string Name);
 record ImportEngineerDto(string? Code, string? Name, string? Skill, string? DealerCode, bool Active);
 record ImportApptDto(string? Code, string? CustomerName, string? Phone, string? Vin, string? Plate, string? ServiceType, DateTime? PreferredAt, string? DealerCode, string? Engineer, int Status, string? Note, string? RoNo);
+
+public partial class Program { }

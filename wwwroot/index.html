@@ -442,6 +442,39 @@
     return data;
   }
 
+  async function downloadExport(url, fallbackName, opts = {}) {
+    const headers = { 'X-Api-Key': localStorage.getItem('minibooking_apikey') || 'demo-booking' };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(url, {
+      method: opts.method || 'GET',
+      credentials: 'same-origin',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
+    if (res.status === 401) {
+      state.session = { authenticated: false, name: null, email: null, roles: [] };
+      updateAuthBtn();
+      openLoginModal('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
+      throw new Error('AUTH_REQUIRED');
+    }
+    if (!res.ok) {
+      const errTxt = await res.text();
+      let msg = `Xuất tệp thất bại (HTTP ${res.status})`;
+      try { const j = JSON.parse(errTxt); if (j?.error) msg = j.error; } catch {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    flash(true, `Đã tải xuống ${fallbackName}.`);
+  }
+
   function renderShell() {
     document.getElementById('topTabs').innerHTML = MODULES.map(m => `<button type="button" class="vc-top-tab ${state.tab === m.key ? 'active' : ''}" data-tab="${m.key}">${esc(m.label)}</button>`).join('');
     document.querySelectorAll('#topTabs .vc-top-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
@@ -554,7 +587,9 @@
   }
 
   async function pageDashboard(ws) {
-    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnDashBook">+ Đặt lịch hẹn mới</button><button class="btn ghost sm" id="btnDashList">Danh sách lịch hẹn →</button>`;
+    document.getElementById('subbarActions').innerHTML = `<button class="btn ghost sm" id="btnDashXlsx">Xuất Excel (.xlsx)</button><button class="btn ghost sm" id="btnDashPdf">In / Tải PDF</button><button class="btn sm" id="btnDashBook">+ Đặt lịch hẹn mới</button><button class="btn ghost sm" id="btnDashList">Danh sách lịch hẹn →</button>`;
+    document.getElementById('btnDashXlsx').onclick = () => downloadExport('/api/v1/export/bookings.xlsx', 'lich-hen-xuong.xlsx').catch(e => { if (e.message !== 'AUTH_REQUIRED') flash(false, e.message); });
+    document.getElementById('btnDashPdf').onclick = () => downloadExport('/api/v1/export/bookings.pdf', 'lich-hen-xuong.pdf').catch(e => { if (e.message !== 'AUTH_REQUIRED') flash(false, e.message); });
     document.getElementById('btnDashBook').onclick = () => openNewBookingModal(() => renderPage());
     document.getElementById('btnDashList').onclick = () => jumpTo('appointments', 'list');
 
@@ -578,15 +613,17 @@
         <div class="card"><div class="card-header"><h3 class="card-title">Trạng thái xử lý lịch hẹn</h3><span class="muted">Tiến độ xưởng</span></div>${donutChartSvg(slices)}</div>
       </div>
       <div class="card"><div class="card-header"><h3 class="card-title">Lịch hẹn gần nhất</h3><span class="muted">Bấm vào dòng để điều phối &amp; check-in RO</span></div>
-        <div class="table-wrap"><table><thead><tr><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số</th><th>Dịch vụ</th><th>Thời gian hẹn</th><th>KTV / Khoang</th><th>Số RO</th><th>Trạng thái</th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số</th><th>Dịch vụ</th><th>Thời gian hẹn</th><th>KTV / Khoang</th><th>Số RO</th><th>Trạng thái</th><th class="right">Thao tác</th></tr></thead>
         <tbody>${state.cache.appts.slice(0, 8).map(a => `<tr class="clickable" data-code="${esc(a.code)}">
           <td class="mono"><b>${esc(a.code)}</b></td><td><b>${esc(a.customerName)}</b><div class="muted">${esc(a.phone)}</div></td>
           <td class="mono">${esc(a.plate || '—')}</td><td>${esc(a.serviceType)}</td><td class="mono">${fmtDT(a.preferredAt)}</td>
           <td>${esc(a.engineer || '—')}<div class="muted mono">${esc(a.bayCode || '—')}</div></td>
           <td class="mono">${esc(a.roNo || '—')}</td><td>${statusBadge(a.status)}</td>
+          <td class="right"><button type="button" class="btn xs ghost btn-row-pdf" data-pdf="${esc(a.code)}">In PDF</button></td>
         </tr>`).join('')}</tbody></table></div>
       </div>`;
     ws.querySelectorAll('.kpi[data-nav]').forEach(k => { k.onclick = () => { const [t, p] = k.dataset.nav.split(':'); jumpTo(t, p); }; });
+    ws.querySelectorAll('.btn-row-pdf').forEach(b => { b.onclick = (e) => { e.stopPropagation(); const code = b.dataset.pdf; downloadExport(`/api/v1/export/bookings/${encodeURIComponent(code)}/slip.pdf`, `phieu-hen-${code}.pdf`).catch(err => { if (err.message !== 'AUTH_REQUIRED') flash(false, err.message); }); }; });
     ws.querySelectorAll('tr[data-code]').forEach(tr => { tr.onclick = () => openApptDrawer(tr.dataset.code); });
   }
 
@@ -617,13 +654,16 @@
   }
 
   async function pageAppointments(ws) {
-    document.getElementById('subbarActions').innerHTML = `<button class="btn sm" id="btnNewAppt">+ Tạo lịch hẹn</button>`;
-    document.getElementById('btnNewAppt').onclick = () => openNewBookingModal(() => pageAppointments(ws));
     const qs = new URLSearchParams();
     if (state.filters.status) qs.set('status', state.filters.status);
     if (state.filters.date) qs.set('date', state.filters.date);
     if (state.filters.q) qs.set('q', state.filters.q);
-    const [res, engs, bays] = await Promise.all([api('/api/appointments?' + qs.toString()), api('/api/engineers'), api('/api/bays')]);
+    const qsStr = qs.toString();
+    document.getElementById('subbarActions').innerHTML = `<button class="btn ghost sm" id="btnApptXlsx">Xuất Excel (.xlsx)</button><button class="btn ghost sm" id="btnApptPdf">In / Tải PDF</button><button class="btn sm" id="btnNewAppt">+ Tạo lịch hẹn</button>`;
+    document.getElementById('btnApptXlsx').onclick = () => downloadExport('/api/v1/export/bookings.xlsx' + (qsStr ? '?' + qsStr : ''), 'lich-hen-xuong.xlsx').catch(e => { if (e.message !== 'AUTH_REQUIRED') flash(false, e.message); });
+    document.getElementById('btnApptPdf').onclick = () => downloadExport('/api/v1/export/bookings.pdf' + (qsStr ? '?' + qsStr : ''), 'lich-hen-xuong.pdf').catch(e => { if (e.message !== 'AUTH_REQUIRED') flash(false, e.message); });
+    document.getElementById('btnNewAppt').onclick = () => openNewBookingModal(() => pageAppointments(ws));
+    const [res, engs, bays] = await Promise.all([api('/api/appointments?' + qsStr), api('/api/engineers'), api('/api/bays')]);
     state.cache.appts = res.items || [];
     state.cache.engineers = engs.items || [];
     state.cache.bays = bays.items || [];
@@ -636,7 +676,7 @@
         <button class="btn sm" id="btnApptFilter">Lọc lịch hẹn</button>
       </div>
       <div class="card" style="padding:0"><div class="table-wrap"><table>
-        <thead><tr><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số / VIN</th><th>Dịch vụ</th><th>Thời gian</th><th>KTV / Khoang</th><th>Số RO</th><th>Trạng thái</th></tr></thead>
+        <thead><tr><th>Mã hẹn</th><th>Khách hàng</th><th>Biển số / VIN</th><th>Dịch vụ</th><th>Thời gian</th><th>KTV / Khoang</th><th>Số RO</th><th>Trạng thái</th><th class="right">Thao tác</th></tr></thead>
         <tbody>${state.cache.appts.map(a => `<tr class="clickable" data-code="${esc(a.code)}">
           <td class="mono"><b>${esc(a.code)}</b></td><td><b>${esc(a.customerName)}</b><div class="muted">${esc(a.phone)}</div></td>
           <td class="mono">${esc(a.plate || '—')}<div class="muted">${esc(a.vin || '')}</div></td>
@@ -644,9 +684,11 @@
           <td class="mono">${fmtDT(a.preferredAt)}</td>
           <td>${esc(a.engineer || '—')}<div class="muted mono">${esc(a.bayCode || '—')}</div></td>
           <td class="mono">${esc(a.roNo || '—')}</td><td>${statusBadge(a.status)}</td>
+          <td class="right"><button type="button" class="btn xs ghost btn-row-pdf" data-pdf="${esc(a.code)}">In PDF</button></td>
         </tr>`).join('')}</tbody>
       </table></div></div>`;
     document.getElementById('btnApptFilter').onclick = () => { state.filters.q = document.getElementById('fQ').value; state.filters.status = document.getElementById('fStatus').value; state.filters.date = document.getElementById('fDate').value; pageAppointments(ws); };
+    ws.querySelectorAll('.btn-row-pdf').forEach(b => { b.onclick = (e) => { e.stopPropagation(); const code = b.dataset.pdf; downloadExport(`/api/v1/export/bookings/${encodeURIComponent(code)}/slip.pdf`, `phieu-hen-${code}.pdf`).catch(err => { if (err.message !== 'AUTH_REQUIRED') flash(false, err.message); }); }; });
     ws.querySelectorAll('tr[data-code]').forEach(tr => { tr.onclick = () => openApptDrawer(tr.dataset.code); });
   }
 
@@ -690,7 +732,9 @@
         <div class="dl-item"><span class="k">Cố vấn dịch vụ</span><span class="v">${esc(a.advisorName || '—')}</span></div>
       </div>
       ${a.note ? `<div class="section-h">Ghi chú</div><p>${esc(a.note)}</p>` : ''}
-      ${actHtml}`, `<button class="btn gray sm" id="btnFC">Đóng</button>${footBtns}`);
+      ${actHtml}`, `<button class="btn gray sm" id="btnFC">Đóng</button><button class="btn ghost sm" id="apPdf">In PDF</button>${footBtns}`);
+
+    document.getElementById('apPdf').onclick = () => downloadExport(`/api/v1/export/bookings/${encodeURIComponent(a.code)}/slip.pdf`, `phieu-hen-${a.code}.pdf`).catch(e => { if (e.message !== 'AUTH_REQUIRED') flash(false, e.message); });
 
     if (document.getElementById('apConfirm')) document.getElementById('apConfirm').onclick = async () => {
       try { await api(`/api/appointments/${encodeURIComponent(a.code)}/confirm`, { method: 'POST', body: { engineer: document.getElementById('apEng').value, bayCode: document.getElementById('apBay').value || null, advisorName: document.getElementById('apAdv').value } }); flash(true, 'Đã xác nhận lịch hẹn.'); await openApptDrawer(a.code); renderPage(); } catch (e) { flash(false, e.message); }
