@@ -78,4 +78,22 @@ public class BookingServiceTests
             Assert.StartsWith("AP", conv.GetProperty("bookingCode").GetString());
         }
     }
+
+    [Fact]
+    public async Task Seeder_IsIdempotent_AndBackfillsRichData()
+    {
+        var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        using (conn)
+        {
+            var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
+            var db = new AppDbContext(opt);
+            await Seeder.SeedAsync(db);
+            await Seeder.SeedAsync(db);
+            Assert.Equal(8, await db.ServiceBays.CountAsync());
+            Assert.Equal(8, await db.Engineers.CountAsync());
+            Assert.Equal(24, await db.Appointments.CountAsync());
+            Assert.Equal(12, await db.CareReminders.CountAsync());
+        }
+    }
 }
