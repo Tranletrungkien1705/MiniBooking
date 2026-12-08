@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-d
 import { downloadExport, fetchSession, loginSso, logoutSso, setAuthRequiredHandler } from './api';
 import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from './components/BookingModals';
 import { Icon, Modal } from './components/UiKit';
+import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer } from './vinacore-ui';
 import AppointmentsPage from './pages/AppointmentsPage';
 import BiReportsPage from './pages/BiReportsPage';
 import CareRemindersPage from './pages/CareRemindersPage';
@@ -69,15 +70,30 @@ function LoginModal({ notice, onClose, onSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
+  const [consentTier1, setConsentTier1] = useState(true);
+  const [consentTier2, setConsentTier2] = useState(true);
+  const [consentAttempted, setConsentAttempted] = useState(false);
   const [err, setErr] = useState(notice || '');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
+    setConsentAttempted(true);
+    if (!consentTier1) {
+      setErr('Vui lòng tích đồng ý Mức 1 theo NĐ 13/2023/NĐ-CP trước khi đăng nhập.');
+      return;
+    }
     setErr('');
     setBusy(true);
     try {
       await loginSso(email.trim(), password);
+      submitVinaConsent('', {
+        email: email.trim(),
+        fullName: email.trim().split('@')[0],
+        systemCode: 'MiniBooking',
+        consentProfileAndLogin: consentTier1,
+        consentPreferencesAndAiHistory: consentTier2
+      }).catch(() => {});
       const sess = await fetchSession();
       onSuccess(sess, email.trim());
     } catch (ex) {
@@ -94,7 +110,7 @@ function LoginModal({ notice, onClose, onSuccess }) {
       footer={
         <>
           <button type="button" className="btn ghost" onClick={onClose}>Đóng</button>
-          <button type="submit" form="ssoLoginForm" className="btn" disabled={busy}>
+          <button type="submit" form="ssoLoginForm" className="btn" disabled={busy || !consentTier1}>
             {busy ? 'Đang xác thực...' : 'Đăng nhập'}
           </button>
         </>
@@ -115,7 +131,83 @@ function LoginModal({ notice, onClose, onSuccess }) {
             </button>
           </div>
         </div>
+        <VinaConsentCheckbox
+          consentProfileAndLogin={consentTier1}
+          consentPreferencesAndAiHistory={consentTier2}
+          onChangeTier1={setConsentTier1}
+          onChangeTier2={setConsentTier2}
+          showError={consentAttempted}
+          disabled={busy}
+        />
         {err && <div className="flash err"><span>{err}</span></div>}
+      </form>
+    </Modal>
+  );
+}
+
+function PrivacyConsentModal({ session, onClose, onToast }) {
+  const [fullName, setFullName] = useState(session?.name || '');
+  const [email, setEmail] = useState(session?.email || '');
+  const [tier1, setTier1] = useState(false);
+  const [tier2, setTier2] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setAttempted(true);
+    if (!tier1) return;
+    setBusy(true);
+    try {
+      await submitVinaConsent('', {
+        email: email.trim(),
+        fullName: fullName.trim(),
+        role: session?.roles?.[0] || 'User',
+        systemCode: 'MiniBooking',
+        consentProfileAndLogin: tier1,
+        consentPreferencesAndAiHistory: tier2
+      });
+      onToast(true, 'Đã lưu xác nhận đồng thuận dữ liệu cá nhân (NĐ 13/2023).');
+      onClose();
+    } catch (ex) {
+      onToast(false, ex.message || 'Không thể lưu đồng thuận.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Đồng thuận Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose}>Đóng</button>
+          <button type="submit" form="privacyConsentForm" className="btn" disabled={busy || !tier1}>
+            {busy ? 'Đang lưu...' : 'Xác nhận Đồng thuận'}
+          </button>
+        </>
+      }
+    >
+      <form id="privacyConsentForm" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="form-grid">
+          <div>
+            <label>Họ và tên *</label>
+            <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nguyễn Văn An" />
+          </div>
+          <div>
+            <label>Email *</label>
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="an.nv@vinacore.vn" />
+          </div>
+        </div>
+        <VinaConsentCheckbox
+          consentProfileAndLogin={tier1}
+          consentPreferencesAndAiHistory={tier2}
+          onChangeTier1={setTier1}
+          onChangeTier2={setTier2}
+          showError={attempted}
+          disabled={busy}
+        />
       </form>
     </Modal>
   );
@@ -127,9 +219,11 @@ export default function App() {
 
   const [session, setSession] = useState({ authenticated: false, checked: false, name: null, email: null, roles: [] });
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
   const [toasts, setToasts] = useState([]);
   const [loginModal, setLoginModal] = useState({ open: false, notice: '' });
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   const [newBookingPrefill, setNewBookingPrefill] = useState(null);
   const [detailCode, setDetailCode] = useState(null);
@@ -141,6 +235,18 @@ export default function App() {
     setToasts((prev) => [...prev.slice(-3), { id, ok, text }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 5000);
   };
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     setAuthRequiredHandler((msg) => {
@@ -185,11 +291,22 @@ export default function App() {
     <div className="mb-shell">
       {/* Persistent Topbar on EVERY screen */}
       <header className="mb-topbar">
-        <div className="mb-brand" onClick={() => navigate('/')}>
-          <div className="mb-brand-mark">MB</div>
-          <div>
-            <div className="mb-brand-name">MiniBooking</div>
-            <div className="mb-brand-sub">Điều phối Lịch hẹn &amp; Công suất Xưởng</div>
+        <div className="mb-brand-wrap">
+          <button
+            type="button"
+            className="vc-hamburger-btn mb-hamburger"
+            onClick={() => setMobileNavOpen((v) => !v)}
+            aria-label="Mở menu"
+            aria-expanded={mobileNavOpen}
+          >
+            ☰
+          </button>
+          <div className="mb-brand" onClick={() => navigate('/')}>
+            <div className="mb-brand-mark">MB</div>
+            <div>
+              <div className="mb-brand-name">MiniBooking</div>
+              <div className="mb-brand-sub">Điều phối Lịch hẹn &amp; Công suất Xưởng</div>
+            </div>
           </div>
         </div>
 
@@ -215,6 +332,14 @@ export default function App() {
           >
             <Icon name="plus" size={14} /> Đặt lịch mới
           </button>
+          <button
+            type="button"
+            className="mb-top-btn"
+            onClick={() => setPrivacyOpen(true)}
+            title="Đồng thuận Dữ liệu Cá nhân NĐ 13/2023"
+          >
+            NĐ 13/2023
+          </button>
           {session.authenticated ? (
             <>
               <button type="button" className="mb-top-btn" onClick={() => pushToast(true, `Tài khoản: ${session.name || session.email}`)}>
@@ -231,12 +356,24 @@ export default function App() {
       </header>
 
       <div className="mb-body">
-        <aside className={`mb-sidebar ${collapsed ? 'collapsed' : ''}`}>
+        {mobileNavOpen && (
+          <div
+            className="vc-mobile-backdrop mobile-nav-backdrop"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        <aside className={`mb-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="mb-sidebar-head">
             <span className="mb-sidebar-title">Danh mục Nghiệp vụ</span>
-            <button type="button" className="mb-collapse-btn" onClick={() => setCollapsed(!collapsed)} title="Thu gọn / Mở rộng menu">
-              {collapsed ? '»' : '«'}
-            </button>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button type="button" className="mb-collapse-btn mb-desktop-collapse" onClick={() => setCollapsed(!collapsed)} title="Thu gọn / Mở rộng menu">
+                {collapsed ? '»' : '«'}
+              </button>
+              <button type="button" className="mb-collapse-btn mb-mobile-close" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu">
+                ✕
+              </button>
+            </div>
           </div>
           <div className="mb-sidebar-search">
             <input value={navFilter} onChange={(e) => setNavFilter(e.target.value)} placeholder="Lọc nhanh menu..." />
@@ -253,6 +390,7 @@ export default function App() {
                       key={it.to}
                       to={it.to}
                       end={it.to === '/'}
+                      onClick={() => setMobileNavOpen(false)}
                       className={({ isActive }) => `mb-sublink ${isActive ? 'active' : ''}`}
                     >
                       <Icon name={it.icon} size={15} />
@@ -383,6 +521,27 @@ export default function App() {
           onToast={pushToast}
         />
       )}
+
+      {privacyOpen && (
+        <PrivacyConsentModal
+          session={session}
+          onClose={() => setPrivacyOpen(false)}
+          onToast={pushToast}
+        />
+      )}
+
+      <VinaCopilotDrawer
+        botName="BookingCopilot"
+        roleLabel={session.roles?.length ? session.roles.join(', ') : 'Tổng đài · Lễ tân xưởng · Sales'}
+        suggestedPrompts={[
+          'Kiểm tra khoang trống ngày mai tại xưởng VN001',
+          'Danh sách hàng đợi No-Show và triệu hồi Recall',
+          'Đặt lịch bảo dưỡng 10000km cho khách Trần Minh Tuấn 0903123456 ngày mai 09:00',
+          'Đặt lịch lái thử IONIQ 5 cho khách Lê Thu Hà 0988776655 sáng mai'
+        ]}
+        welcomeMessage="Xin chào! Tôi là BookingCopilot — kiểm tra khoang/slot trống, hàng đợi No-Show/Recall và tạo lịch bảo dưỡng hoặc lái thử (qua Thẻ Xác Nhận)."
+        onActionConfirmed={() => setRefreshKey((k) => k + 1)}
+      />
     </div>
   );
 }

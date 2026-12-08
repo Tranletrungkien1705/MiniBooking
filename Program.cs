@@ -9,6 +9,9 @@ using MiniBooking.Data;
 using MiniBooking.Models;
 using MiniBooking.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Consent;
+using VinaCore.Core.Copilot;
 
 LowMemPdfWriter.EnsureFontResolver();
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
@@ -66,6 +69,28 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Clear();
 });
 builder.Services.AddFleetObs();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = conn;
+    opts.SystemCode = "MiniBooking";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "BookingCopilot",
+        SystemCode: "MiniBooking",
+        RoleTitle: "Tổng đài viên · Lễ tân xưởng · Sales · Admin",
+        WelcomeMessage: "Xin chào! Tôi là BookingCopilot — hỗ trợ kiểm tra khoang/slot trống, hàng đợi No-Show & Recall, và tạo lịch bảo dưỡng / lái thử qua Thẻ Xác Nhận.",
+        SuggestedPrompts:
+        [
+            "Kiểm tra khoang trống ngày mai tại xưởng VN001",
+            "Danh sách hàng đợi No-Show và triệu hồi Recall",
+            "Đặt lịch bảo dưỡng 10000km cho khách Trần Minh Tuấn 0903123456 ngày mai 09:00",
+            "Đặt lịch lái thử IONIQ 5 cho khách Lê Thu Hà 0988776655 sáng mai"
+        ],
+        SystemInstruction: "Luôn kiểm tra trùng khoang/KTV và xác nhận trước khi tạo lịch dịch vụ hoặc lịch lái thử.");
+});
+builder.Services.AddSingleton<IVinaCopilotTool, CheckAvailableBaysSlotsTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateServiceBookingDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateTestDriveBookingDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListNoShowAndRecallQueueTool>();
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -690,6 +715,8 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
     return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu.pdf");
 }).RequireAuthorization();
 
+app.MapVinaConsentEndpoints();
+app.MapVinaCopilotEndpoints();
 app.MapFallbackToFile("index.html");
 
 app.Run();
