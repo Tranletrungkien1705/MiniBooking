@@ -8,35 +8,237 @@ public sealed class Org
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
 
-/// <summary>Vòng đời lịch hẹn dịch vụ (Ser_App): khách đặt → xác nhận → check-in (tạo RO) → hoàn tất.</summary>
-public enum ApptStatus { Requested = 0, Confirmed = 1, CheckedIn = 2, Done = 3, Cancelled = 4, NoShow = 5 }
+/// <summary>
+/// Vòng đời lịch hẹn dịch vụ mở rộng chuẩn Enterprise:
+/// Booked(Requested=0) -> Confirmed(1) -> CheckedIn(2) -> AssignedBayAndTech(7) -> InService(8)
+/// -> QualityCheck(9) -> ReadyForPickup(10) -> Completed(Done=3) / NoShow(5) / Cancelled(4)
+/// + Waitlisted(6), Rescheduled(11).
+/// </summary>
+public enum ApptStatus
+{
+    Requested = 0,
+    Confirmed = 1,
+    CheckedIn = 2,
+    Done = 3,
+    Cancelled = 4,
+    NoShow = 5,
+    Waitlisted = 6,
+    AssignedBayAndTech = 7,
+    InService = 8,
+    QualityCheck = 9,
+    ReadyForPickup = 10,
+    Rescheduled = 11
+}
 
-/// <summary>Khoang dịch vụ / Cầu nâng xưởng (Ser_Compartment): quản lý công suất tiếp nhận theo khung giờ.</summary>
+/// <summary>Chi nhánh & Cấu hình Xưởng dịch vụ (Dealers / Workshops).</summary>
+public sealed class Dealer
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string WorkshopType { get; set; } = "3S"; // 3S | 2S | QuickService
+    public string Address { get; set; } = "";
+    public string Province { get; set; } = "Hà Nội";
+    public string Hotline { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string OpenTime { get; set; } = "07:30";
+    public string CloseTime { get; set; } = "17:30";
+    public string LunchStart { get; set; } = "12:00";
+    public string LunchEnd { get; set; } = "13:00";
+    public int SlotGranularityMinutes { get; set; } = 30;
+    public int WalkInQuotaPct { get; set; } = 20;
+    public int GraceMinutes { get; set; } = 30;
+    public int MaxRescheduleCount { get; set; } = 2;
+    public int AllowSameDayCancelHours { get; set; } = 4;
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Khoang dịch vụ / Cầu nâng xưởng.</summary>
 public sealed class ServiceBay
 {
     public long Id { get; set; }
     public Guid OrgId { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
-    public string BayType { get; set; } = "Bảo dưỡng nhanh"; // Bảo dưỡng nhanh | Máy gầm | Điện | Đồng sơn
+    public string BayType { get; set; } = "Bảo dưỡng nhanh"; // Bảo dưỡng nhanh | Máy gầm | Điện & Chẩn đoán | Đồng sơn | Lốp & Cân chỉnh | Bảo hành điện tử | Tiếp nhận nhanh
+    public string BayGroup { get; set; } = "SCC"; // EM | SCC | BP | EV
     public string DealerCode { get; set; } = "";
+    public string? SupportedServiceCodes { get; set; }
+    public decimal LiftCapacityTon { get; set; } = 4.0m;
+    public bool EvHighVoltageReady { get; set; }
     public int CapacityPerSlot { get; set; } = 1;
+    public string MaintenanceStatus { get; set; } = "Ready"; // Ready | Maintenance | Broken
+    public DateTime? LastCalibrationDate { get; set; }
+    public DateTime? NextCalibrationDate { get; set; }
+    public int SortOrder { get; set; } = 1;
     public bool Active { get; set; } = true;
 }
 
-/// <summary>Kỹ thuật viên (Ser_Engineer): roster + kỹ năng để phân lịch + đo tải.</summary>
+/// <summary>Kỹ thuật viên & Chứng chỉ / Ma trận kỹ năng.</summary>
 public sealed class Engineer
 {
     public long Id { get; set; }
     public Guid OrgId { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
-    public string? Skill { get; set; }         // Máy gầm/Điện/Đồng sơn...
+    public string? Skill { get; set; }
     public string DealerCode { get; set; } = "";
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public string TeamCode { get; set; } = "TEAM-A";
+    public string SkillLevel { get; set; } = "Senior"; // Junior | Senior | Master | EV-Spec
+    public string? SkillTags { get; set; } // comma-separated: Bảo dưỡng nhanh,Máy gầm,EV,ADAS
+    public string? CertificationNo { get; set; }
+    public DateTime? CertExpiryDate { get; set; }
+    public decimal EfficiencyRate { get; set; } = 1.05m;
+    public int DailyStdMinutes { get; set; } = 480;
+    public string? DefaultBayCode { get; set; }
     public bool Active { get; set; } = true;
 }
 
-/// <summary>Nhắc chăm sóc KH dịch vụ (Ser_CustomerCare): nhắc bảo dưỡng/sinh nhật/bảo hiểm → liên hệ → đặt lịch.</summary>
+/// <summary>Cố vấn dịch vụ & Điều phối viên.</summary>
+public sealed class ServiceAdvisor
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public string RoleType { get; set; } = "Advisor"; // Advisor | Dispatcher | Foreman
+    public int MaxConcurrentCheckIns { get; set; } = 3;
+    public int DailyCapacityCount { get; set; } = 16;
+    public string ShiftGroup { get; set; } = "Hành chính";
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Gói dịch vụ & Định mức giờ công tiêu chuẩn.</summary>
+public sealed class ServiceCatalog
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ServiceCode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Category { get; set; } = "Bảo dưỡng"; // Bảo dưỡng | Sửa chữa | Bảo hành | Đồng sơn | EV | Đổi trả NSX
+    public string RequiredBayType { get; set; } = "Bảo dưỡng nhanh";
+    public string? RequiredSkillTag { get; set; }
+    public int StdDurationMinutes { get; set; } = 60;
+    public int BufferMinutes { get; set; } = 15;
+    public decimal StandardLaborHours { get; set; } = 1.0m;
+    public decimal BaseLaborFee { get; set; } = 450_000m;
+    public decimal EstimatedTotalCost { get; set; } = 1_500_000m;
+    public string? PartsKitCode { get; set; }
+    public bool RequiresPartsPreCheck { get; set; }
+    public bool DepositRequired { get; set; }
+    public decimal DepositAmount { get; set; }
+    public bool IsWarrantyFree { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Hồ sơ Khách hàng & Xe (VIN / Biển số / Consent 2026).</summary>
+public sealed class CustomerVehicle
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CustomerCode { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Email { get; set; }
+    public string CustomerType { get; set; } = "Cá nhân"; // Cá nhân | Doanh nghiệp | Bảo hiểm
+    public string Tier { get; set; } = "Standard"; // Standard | Silver | Gold | VIP
+    public string Vin { get; set; } = "";
+    public string Plate { get; set; } = "";
+    public string Brand { get; set; } = "Hyundai";
+    public string Model { get; set; } = "";
+    public int ModelYear { get; set; } = 2023;
+    public string FuelType { get; set; } = "Xăng"; // Xăng | Dầu | Hybrid | EV
+    public int OdometerLast { get; set; }
+    public DateTime? WarrantyEndDate { get; set; }
+    public string? InsuranceCompany { get; set; }
+    public DateTime? InsuranceExpiryDate { get; set; }
+    public string? ActiveRecallCode { get; set; }
+    public string PreferredChannel { get; set; } = "Zalo";
+    public bool ZnsOptIn { get; set; } = true;
+    public bool ConsentAccepted { get; set; } = true;
+    public DateTime? ConsentAcceptedAt { get; set; }
+    public int NoShowCount { get; set; }
+    public int CancelCount { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Ca trực Kỹ thuật viên.</summary>
+public sealed class TechnicianShift
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public DateTime WorkDate { get; set; } = DateTime.Today;
+    public string DealerCode { get; set; } = "VN001";
+    public string EngineerCode { get; set; } = "";
+    public string EngineerName { get; set; } = "";
+    public string ShiftCode { get; set; } = "Hành chính"; // Hành chính | Sáng | Chiều | Tăng ca
+    public string StartTime { get; set; } = "07:30";
+    public string EndTime { get; set; } = "17:30";
+    public string BreakStart { get; set; } = "12:00";
+    public string BreakEnd { get; set; } = "13:00";
+    public string ShiftStatus { get; set; } = "Working"; // Working | AnnualLeave | Sick | Training
+    public string? OverrideBayCode { get; set; }
+    public string? Note { get; set; }
+}
+
+/// <summary>Ngày nghỉ lễ & Chặn lịch khoang / bảo trì cầu nâng.</summary>
+public sealed class CalendarBlock
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BlockCode { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string BlockScope { get; set; } = "Theo khoang"; // Toàn xưởng | Theo khoang
+    public string? BayCode { get; set; }
+    public string BlockType { get; set; } = "Bảo trì cầu nâng"; // Lễ Tết | Bảo trì cầu nâng | Đào tạo | Sự kiện
+    public DateTime StartDateTime { get; set; }
+    public DateTime EndDateTime { get; set; }
+    public string Reason { get; set; } = "";
+    public string? CreatedBy { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Mã lý do Hủy / Dời lịch / No-Show / Đóng CSKH.</summary>
+public sealed class ReasonCode
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Category { get; set; } = "Cancel"; // Cancel | NoShow | Reschedule | CareClose
+    public string Name { get; set; } = "";
+    public string FaultAttribution { get; set; } = "Khách hàng"; // Khách hàng | Xưởng | Thiếu phụ tùng | Bất khả kháng
+    public bool PenaltyApplies { get; set; }
+    public bool RequireManagerApproval { get; set; }
+    public int SortOrder { get; set; } = 1;
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Mẫu chăm sóc & Quy tắc nhắc bảo dưỡng định kỳ (5k/10k/20k/40k km, CSAT 72h, BH).</summary>
+public sealed class CareTemplate
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string RuleCode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string CareType { get; set; } = "Maintenance"; // Maintenance | CSAT72h | Insurance | WarrantyExpiry | NoShowFollowUp
+    public string TriggerEvent { get; set; } = "OdometerDue"; // AfterDoneDays | OdometerDue | WarrantyExpiry | InsuranceExpiry | NoShowFollowUp | CSAT72h
+    public int IntervalKm { get; set; } = 5000;
+    public int OffsetDays { get; set; } = 180;
+    public string ChannelPriority { get; set; } = "Zalo>SMS>Call";
+    public string? ZnsTemplateId { get; set; }
+    public string MessageTemplate { get; set; } = "";
+    public int MaxRetries { get; set; } = 3;
+    public string AssignToRole { get; set; } = "CSKH";
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Nhắc chăm sóc KH dịch vụ.</summary>
 public sealed class CareReminder
 {
     public long Id { get; set; }
@@ -45,16 +247,79 @@ public sealed class CareReminder
     public string Phone { get; set; } = "";
     public string? Vin { get; set; }
     public string? Plate { get; set; }
-    public string CareType { get; set; } = "Maintenance";  // Maintenance/Birthday/Insurance/WarrantyExpiry
+    public string CareType { get; set; } = "Maintenance"; // Maintenance | Birthday | Insurance | WarrantyExpiry | CSAT72h
     public DateTime DueDate { get; set; }
-    public string Status { get; set; } = "Pending";         // Pending → Contacted → Booked/Closed
+    public string Status { get; set; } = "Pending"; // Scheduled | Pending | Due | NotifiedAuto | Contacted | Promised | Booked | Closed
     public string? Note { get; set; }
-    public string? BookingCode { get; set; }                // lịch hẹn sinh ra (nếu chuyển)
+    public string? BookingCode { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? ContactedAt { get; set; }
+
+    public string DealerCode { get; set; } = "VN001";
+    public string? RuleCode { get; set; }
+    public string? SourceBookingCode { get; set; }
+    public int? IntervalKm { get; set; }
+    public int? OdometerAtService { get; set; }
+    public int AttemptCount { get; set; }
+    public string? LastChannel { get; set; }
+    public DateTime? PromisedDate { get; set; }
+    public string? CloseReasonCode { get; set; }
+    public string? AssignedTo { get; set; }
 }
 
-/// <summary>Lịch hẹn dịch vụ (chuyển đổi Ser_App): 1 khách/1 xe/1 khung giờ tại 1 xưởng.</summary>
+/// <summary>Nhật ký cuộc gọi / ZNS chăm sóc khách hàng.</summary>
+public sealed class CareInteractionLog
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public long CareReminderId { get; set; }
+    public string Channel { get; set; } = "Call"; // Call | Zalo | SMS
+    public string Outcome { get; set; } = "Nghe máy - Hẹn ngày";
+    public string? Note { get; set; }
+    public string? ContactedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Danh sách chờ (Waitlist) khi khung giờ kín chỗ.</summary>
+public sealed class WaitlistEntry
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Plate { get; set; }
+    public string? Vin { get; set; }
+    public string DealerCode { get; set; } = "VN001";
+    public string? ServiceCode { get; set; }
+    public string ServiceType { get; set; } = "Bảo dưỡng 10.000 km";
+    public DateTime DesiredDate { get; set; } = DateTime.Today;
+    public string DesiredTimeRange { get; set; } = "08:00-11:30";
+    public int Priority { get; set; } = 2; // 1=VIP/Khẩn, 2=Thường, 3=Linh hoạt
+    public string Status { get; set; } = "Waiting"; // Waiting | Offered | Converted | Cancelled
+    public DateTime? OfferedAt { get; set; }
+    public string? ConvertedBookingCode { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Nhật ký kiểm toán chuyển trạng thái & ngoại lệ lịch hẹn.</summary>
+public sealed class BookingAuditLog
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string EntityType { get; set; } = "Appointment";
+    public string EntityCode { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? FromStatus { get; set; }
+    public string? ToStatus { get; set; }
+    public string? Actor { get; set; }
+    public string? Reason { get; set; }
+    public string? Detail { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Lịch hẹn dịch vụ.</summary>
 public sealed class Appointment
 {
     public long Id { get; set; }
@@ -64,9 +329,9 @@ public sealed class Appointment
     public string Phone { get; set; } = "";
     public string? Vin { get; set; }
     public string? Plate { get; set; }
-    public string ServiceType { get; set; } = "Bảo dưỡng";   // Bảo dưỡng/Sửa chữa/Bảo hành/Đồng sơn
+    public string ServiceType { get; set; } = "Bảo dưỡng";
     public DateTime PreferredAt { get; set; }
-    public string DealerCode { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
     public string? Engineer { get; set; }
     public string? BayCode { get; set; }
     public string? AdvisorName { get; set; }
@@ -74,10 +339,37 @@ public sealed class Appointment
     public decimal EstimatedCost { get; set; }
     public ApptStatus Status { get; set; } = ApptStatus.Requested;
     public string? Note { get; set; }
-    public string? RoNo { get; set; }             // số RO sinh khi check-in
+    public string? RoNo { get; set; }
     public string? CancelReason { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? ConfirmedAt { get; set; }
     public DateTime? CheckedInAt { get; set; }
     public DateTime? DoneAt { get; set; }
+
+    public string? ServiceCode { get; set; }
+    public string ChannelCode { get; set; } = "Portal"; // Portal | ZaloMiniApp | Hotline | WalkIn | CareConvert
+    public int BufferMinutes { get; set; } = 15;
+    public DateTime? PlannedEndAt { get; set; }
+    public DateTime? ArrivedAt { get; set; }
+    public DateTime? AssignedAt { get; set; }
+    public DateTime? WorkStartedAt { get; set; }
+    public DateTime? QcPassedAt { get; set; }
+    public DateTime? ReadyAt { get; set; }
+    public decimal? ActualCost { get; set; }
+    public int? ActualMinutes { get; set; }
+    public int? OdometerAtBooking { get; set; }
+    public decimal DepositAmount { get; set; }
+    public string DepositStatus { get; set; } = "None"; // None | Held | Applied | Refunded | Forfeited
+    public string PartsPreCheckStatus { get; set; } = "Ready"; // NotRequired | Ready | ShortageRisk
+    public int RescheduleCount { get; set; }
+    public string? RescheduledFromCode { get; set; }
+    public string? RescheduledToCode { get; set; }
+    public string? ReasonCode { get; set; }
+    public string? FaultAttribution { get; set; }
+    public long? CareReminderId { get; set; }
+    public bool ConsentAccepted { get; set; } = true;
+    public DateTime? ConsentAcceptedAt { get; set; }
+    public bool IsWalkIn { get; set; }
+    public string? QcPassedBy { get; set; }
+    public int ReworkCount { get; set; }
 }

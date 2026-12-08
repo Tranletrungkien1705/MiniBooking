@@ -3,9 +3,6 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniBooking.Data;
 using MiniBooking.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace MiniBooking.Services;
 
@@ -22,19 +19,15 @@ public interface IExportService
 
 public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
-
-    static ExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
-
     public async Task<byte[]> ExportBookingsExcelAsync(string? status = null, string? dealer = null, string? date = null, string? q = null, CancellationToken ct = default)
     {
         var orgId = tenant.OrgId;
         var appts = await QueryAppointments(orgId, status, dealer, date, q).ToListAsync(ct);
         var bays = await db.ServiceBays.AsNoTracking().Where(b => b.OrgId == orgId).OrderBy(b => b.Code).ToListAsync(ct);
         var engineers = await db.Engineers.AsNoTracking().Where(e => e.OrgId == orgId).OrderBy(e => e.Code).ToListAsync(ct);
+        var catalogs = await db.ServiceCatalogs.AsNoTracking().Where(c => c.OrgId == orgId).OrderBy(c => c.ServiceCode).ToListAsync(ct);
+        var dealers = await db.Dealers.AsNoTracking().Where(d => d.OrgId == orgId).OrderBy(d => d.Code).ToListAsync(ct);
+        var reminders = await db.CareReminders.AsNoTracking().Where(r => r.OrgId == orgId).OrderBy(r => r.DueDate).ToListAsync(ct);
 
         using var wb = new XLWorkbook();
 
@@ -55,8 +48,9 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
                 ("Cố vấn DV", 20),
                 ("Thời lượng (phút)", 16),
                 ("Dự kiến (VND)", 16),
+                ("Thực thu (VND)", 16),
                 ("Số RO", 15),
-                ("Trạng thái", 18),
+                ("Trạng thái", 20),
                 ("Ghi chú", 34)
             ],
             appts.Select(a => new object?[]
@@ -64,7 +58,7 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
                 a.Code, a.CustomerName, a.Phone, a.Plate ?? "", a.Vin ?? "",
                 a.ServiceType, a.PreferredAt.ToString("dd/MM/yyyy HH:mm"), a.DealerCode,
                 a.BayCode ?? "", a.Engineer ?? "", a.AdvisorName ?? "",
-                a.EstimatedMinutes, a.EstimatedCost, a.RoNo ?? "", StatusLabel(a.Status), a.Note ?? ""
+                a.EstimatedMinutes, a.EstimatedCost, a.ActualCost ?? 0m, a.RoNo ?? "", StatusLabel(a.Status), a.Note ?? ""
             }));
 
         AddSheet(
@@ -74,13 +68,17 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
                 ("Mã khoang", 16),
                 ("Tên khoang", 32),
                 ("Loại khoang", 22),
+                ("Nhóm", 10),
                 ("Đại lý", 12),
-                ("Công suất/giờ", 15),
+                ("Công suất/slot", 15),
+                ("Tình trạng", 16),
+                ("Hỗ trợ EV", 12),
                 ("Trạng thái", 15)
             ],
             bays.Select(b => new object?[]
             {
-                b.Code, b.Name, b.BayType, b.DealerCode, b.CapacityPerSlot, b.Active ? "Hoạt động" : "Tạm khóa"
+                b.Code, b.Name, b.BayType, b.BayGroup, b.DealerCode, b.CapacityPerSlot,
+                b.MaintenanceStatus, b.EvHighVoltageReady ? "Có" : "Không", b.Active ? "Hoạt động" : "Tạm khóa"
             }));
 
         AddSheet(
@@ -89,13 +87,71 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
             [
                 ("Mã KTV", 14),
                 ("Họ tên", 26),
-                ("Chuyên môn", 26),
+                ("Chuyên môn", 24),
+                ("Cấp bậc", 14),
+                ("Tổ đội", 14),
+                ("Hiệu suất", 12),
                 ("Đại lý", 12),
                 ("Trạng thái", 15)
             ],
             engineers.Select(e => new object?[]
             {
-                e.Code, e.Name, e.Skill ?? "", e.DealerCode, e.Active ? "Đang trực" : "Nghỉ"
+                e.Code, e.Name, e.Skill ?? "", e.SkillLevel, e.TeamCode, (double)e.EfficiencyRate, e.DealerCode, e.Active ? "Đang trực" : "Nghỉ"
+            }));
+
+        AddSheet(
+            wb,
+            "GoiDichVu",
+            [
+                ("Mã gói", 14),
+                ("Tên gói dịch vụ", 30),
+                ("Nhóm", 16),
+                ("Loại khoang YC", 20),
+                ("Giờ công chuẩn", 14),
+                ("Thời lượng (phút)", 16),
+                ("Chi phí dự kiến", 18),
+                ("Đặt cọc", 15)
+            ],
+            catalogs.Select(c => new object?[]
+            {
+                c.ServiceCode, c.Name, c.Category, c.RequiredBayType, (double)c.StandardLaborHours,
+                c.StdDurationMinutes, c.EstimatedTotalCost, c.DepositRequired ? c.DepositAmount : 0m
+            }));
+
+        AddSheet(
+            wb,
+            "ChiNhanh",
+            [
+                ("Mã xưởng", 12),
+                ("Tên xưởng dịch vụ", 34),
+                ("Loại hình", 14),
+                ("Tỉnh/TP", 14),
+                ("Giờ mở cửa", 14),
+                ("Hotline", 16),
+                ("Quota Walk-in (%)", 18)
+            ],
+            dealers.Select(d => new object?[]
+            {
+                d.Code, d.Name, d.WorkshopType, d.Province, $"{d.OpenTime} - {d.CloseTime}", d.Hotline, d.WalkInQuotaPct
+            }));
+
+        AddSheet(
+            wb,
+            "NhacCSKH",
+            [
+                ("ID", 10),
+                ("Khách hàng", 24),
+                ("Số điện thoại", 15),
+                ("Biển số", 14),
+                ("Loại nhắc", 18),
+                ("Ngày đến hạn", 15),
+                ("Trạng thái", 16),
+                ("Mã hẹn chuyển đổi", 18),
+                ("Ghi chú", 32)
+            ],
+            reminders.Select(r => new object?[]
+            {
+                r.Id, r.CustomerName, r.Phone, r.Plate ?? "", r.CareType, r.DueDate.ToString("dd/MM/yyyy"), r.Status, r.BookingCode ?? "", r.Note ?? ""
             }));
 
         using var ms = new MemoryStream();
@@ -109,90 +165,48 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         var orgName = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync(ct) ?? "Xưởng Dịch vụ Ô tô";
         var appts = await QueryAppointments(orgId, status, dealer, date, q).ToListAsync(ct);
 
-        return Document.Create(container =>
+        using var pdf = new LowMemPdfWriter(
+            "MINIBOOKING · ĐIỀU PHỐI LỊCH HẸN & CÔNG SUẤT XƯỞNG",
+            "BÁO CÁO TỔNG HỢP LỊCH HẸN XƯỞNG DỊCH VỤ",
+            $"{orgName} · Tổng số: {appts.Count} lịch hẹn",
+            $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            "MiniBooking Enterprise · Báo cáo Điều phối Xưởng",
+            landscape: true);
+
+        int confirmed = appts.Count(a => a.Status is ApptStatus.Confirmed or ApptStatus.CheckedIn or ApptStatus.AssignedBayAndTech or ApptStatus.InService or ApptStatus.QualityCheck or ApptStatus.ReadyForPickup);
+        int done = appts.Count(a => a.Status == ApptStatus.Done);
+        int noShow = appts.Count(a => a.Status == ApptStatus.NoShow);
+        decimal totalEst = appts.Where(a => a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow).Sum(a => a.EstimatedCost);
+
+        pdf.AddKpiRow(
+        [
+            ("Tổng lịch hẹn", appts.Count.ToString()),
+            ("Đang xử lý / Đã xác nhận", confirmed.ToString()),
+            ("Hoàn tất (Done)", done.ToString()),
+            ("No-Show", noShow.ToString()),
+            ("Dự toán doanh thu", $"{totalEst:N0} đ")
+        ]);
+
+        var rows = appts.Select((a, idx) => (IReadOnlyList<string>)new[]
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(12, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#0F172A"));
+            (idx + 1).ToString(),
+            a.Code,
+            $"{a.CustomerName} · {a.Phone}",
+            string.IsNullOrWhiteSpace(a.Plate) ? "—" : a.Plate,
+            a.ServiceType,
+            a.PreferredAt.ToString("dd/MM/yy HH:mm"),
+            $"{a.BayCode ?? "—"} / {a.Engineer ?? "—"}",
+            a.RoNo ?? "—",
+            StatusLabel(a.Status)
+        }).ToList();
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("LỊCH HẸN XƯỞNG DỊCH VỤ TỔNG HỢP").FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"{orgName} · Tổng số: {appts.Count} lịch hẹn").FontSize(9).FontColor("#475569");
-                        });
-                        row.ConstantItem(170).AlignRight().Text($"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor("#64748B");
-                    });
-                    col.Item().PaddingTop(4).LineHorizontal(1.5f).LineColor("#0F766E");
-                });
+        pdf.AddTable(
+            ["STT", "Mã hẹn", "Khách hàng / SĐT", "Biển số", "Dịch vụ", "Thời gian", "Khoang / KTV", "Số RO", "Trạng thái"],
+            [0.5, 1.1, 2.0, 1.0, 2.1, 1.2, 1.8, 1.0, 1.3],
+            rows,
+            "Không có lịch hẹn nào khớp bộ lọc.");
 
-                page.Content().PaddingTop(8).Table(table =>
-                {
-                    table.ColumnsDefinition(cols =>
-                    {
-                        cols.ConstantColumn(26);
-                        cols.ConstantColumn(68);
-                        cols.RelativeColumn(1.4f);
-                        cols.ConstantColumn(68);
-                        cols.RelativeColumn(1.3f);
-                        cols.ConstantColumn(74);
-                        cols.RelativeColumn(1.2f);
-                        cols.ConstantColumn(62);
-                        cols.ConstantColumn(72);
-                    });
-
-                    string[] headers = ["STT", "Mã hẹn", "Khách hàng / SĐT", "Biển số", "Dịch vụ", "Thời gian", "KTV / Khoang", "Số RO", "Trạng thái"];
-                    table.Header(h =>
-                    {
-                        foreach (var title in headers)
-                        {
-                            h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4)
-                                .Text(title).FontColor("#FFFFFF").Bold().FontSize(8);
-                        }
-                    });
-
-                    for (var i = 0; i < appts.Count; i++)
-                    {
-                        var a = appts[i];
-                        var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                        void CellText(string text, bool bold = false)
-                        {
-                            var cell = table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").PaddingVertical(4).PaddingHorizontal(4);
-                            if (bold) cell.Text(text).Bold();
-                            else cell.Text(text);
-                        }
-
-                        CellText((i + 1).ToString());
-                        CellText(a.Code, true);
-                        CellText($"{a.CustomerName}\n{a.Phone}");
-                        CellText(string.IsNullOrWhiteSpace(a.Plate) ? "—" : a.Plate);
-                        CellText(a.ServiceType);
-                        CellText(a.PreferredAt.ToString("dd/MM/yy HH:mm"));
-                        CellText($"{a.Engineer ?? "—"}\n{a.BayCode ?? "—"}");
-                        CellText(a.RoNo ?? "—");
-                        CellText(StatusLabel(a.Status));
-                    }
-
-                    if (appts.Count == 0)
-                    {
-                        table.Cell().ColumnSpan(9).Padding(12).AlignCenter().Text("Không có lịch hẹn nào.").FontColor("#64748B");
-                    }
-                });
-
-                page.Footer().AlignCenter().Text(t =>
-                {
-                    t.Span("MiniBooking · Trang ").FontSize(8).FontColor("#64748B");
-                    t.CurrentPageNumber().FontSize(8).FontColor("#64748B");
-                    t.Span(" / ").FontSize(8).FontColor("#64748B");
-                    t.TotalPages().FontSize(8).FontColor("#64748B");
-                });
-            });
-        }).GeneratePdf();
+        return pdf.Finish();
     }
 
     public async Task<byte[]?> ExportBookingSlipPdfAsync(string idOrCode, CancellationToken ct = default)
@@ -202,91 +216,44 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         Appointment? appt = null;
         if (long.TryParse(key, out var numId))
             appt = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == orgId && x.Id == numId, ct);
-        appt ??= await db.Appointments.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == orgId && x.Code == key, ct);
+        appt ??= await db.Appointments.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == orgId && x.Code.ToUpper() == key.ToUpperInvariant(), ct);
         if (appt is null) return null;
 
         var orgName = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync(ct) ?? "Xưởng Dịch vụ Ô tô";
 
-        return Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(14, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor("#0F172A"));
+        using var pdf = new LowMemPdfWriter(
+            "MINIBOOKING · PHIẾU TIẾP NHẬN & ĐẶT LỊCH HẸN DỊCH VỤ",
+            $"PHIẾU XÁC NHẬN LỊCH HẸN #{appt.Code}",
+            $"{orgName} · Chi nhánh: {appt.DealerCode}",
+            $"Ngày in: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            $"MiniBooking · Mã hẹn {appt.Code} · Hotline 1900 6868",
+            landscape: false);
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Background("#0F766E").Padding(10).Row(r =>
-                    {
-                        r.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("PHIẾU XÁC NHẬN ĐẶT LỊCH HẸN DỊCH VỤ").FontSize(13).Bold().FontColor("#FFFFFF");
-                            c.Item().Text(orgName).FontSize(9).FontColor("#CCFBF1");
-                        });
-                        r.ConstantItem(130).AlignRight().Column(c =>
-                        {
-                            c.Item().Text($"Mã hẹn: {appt.Code}").FontSize(10).Bold().FontColor("#FFFFFF");
-                            c.Item().Text($"Xưởng: {appt.DealerCode}").FontSize(8.5f).FontColor("#CCFBF1");
-                        });
-                    });
-                });
+        pdf.AddSectionHeading("1. THÔNG TIN KHÁCH HÀNG, PHƯƠNG TIỆN & DỊCH VỤ");
+        pdf.AddKeyValueGrid(
+        [
+            ("Khách hàng", appt.CustomerName),
+            ("Số điện thoại", appt.Phone),
+            ("Biển số xe", appt.Plate ?? "—"),
+            ("Số khung (VIN)", appt.Vin ?? "—"),
+            ("Loại dịch vụ", appt.ServiceType),
+            ("Thời gian hẹn", appt.PreferredAt.ToString("dd/MM/yyyy HH:mm")),
+            ("Khoang dịch vụ", appt.BayCode ?? "Chưa phân bổ"),
+            ("Kỹ thuật viên", appt.Engineer ?? "Chưa phân công"),
+            ("Cố vấn dịch vụ", appt.AdvisorName ?? "—"),
+            ("Trạng thái hiện tại", StatusLabel(appt.Status)),
+            ("Số lệnh sửa chữa (RO)", appt.RoNo ?? "Chưa tiếp nhận"),
+            ("Thời lượng / Dự toán", $"{appt.EstimatedMinutes} phút · {appt.EstimatedCost:N0} đ")
+        ]);
 
-                page.Content().PaddingTop(14).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("2. YÊU CẦU & GHI CHÚ TIẾP NHẬN");
+        pdf.AddNoteBox("Nội dung yêu cầu của khách hàng / Cố vấn dịch vụ", appt.Note ?? "");
 
-                    col.Item().Border(0.75f).BorderColor("#CBD5E1").Padding(10).Table(t =>
-                    {
-                        t.ColumnsDefinition(c => { c.RelativeColumn(); c.RelativeColumn(); });
-                        void Pair(string k1, string v1, string k2, string v2)
-                        {
-                            t.Cell().PaddingBottom(6).Column(c =>
-                            {
-                                c.Item().Text(k1).FontSize(8).FontColor("#64748B");
-                                c.Item().Text(v1).Bold();
-                            });
-                            t.Cell().PaddingBottom(6).Column(c =>
-                            {
-                                c.Item().Text(k2).FontSize(8).FontColor("#64748B");
-                                c.Item().Text(v2).Bold();
-                            });
-                        }
+        if (!string.IsNullOrWhiteSpace(appt.CancelReason))
+            pdf.AddNoteBox("Lý do hủy / điều chỉnh", appt.CancelReason);
 
-                        Pair("Khách hàng", appt.CustomerName, "Số điện thoại", appt.Phone);
-                        Pair("Biển số xe", appt.Plate ?? "—", "Số khung (VIN)", appt.Vin ?? "—");
-                        Pair("Loại dịch vụ", appt.ServiceType, "Thời gian hẹn", appt.PreferredAt.ToString("dd/MM/yyyy HH:mm"));
-                        Pair("Khoang dịch vụ", appt.BayCode ?? "Chưa phân bổ", "Kỹ thuật viên", appt.Engineer ?? "Chưa phân công");
-                        Pair("Cố vấn dịch vụ", appt.AdvisorName ?? "—", "Trạng thái", StatusLabel(appt.Status));
-                        Pair("Số lệnh sửa chữa (RO)", appt.RoNo ?? "Chưa tiếp nhận", "Thời lượng / Dự toán", $"{appt.EstimatedMinutes} phút · {appt.EstimatedCost:N0} đ");
-                    });
-
-                    col.Item().Background("#F8FAFC").Border(0.5f).BorderColor("#E2E8F0").Padding(10).Column(c =>
-                    {
-                        c.Item().Text("Yêu cầu & Ghi chú tiếp nhận").FontSize(8.5f).Bold().FontColor("#0F766E");
-                        c.Item().PaddingTop(3).Text(string.IsNullOrWhiteSpace(appt.Note) ? "Không có ghi chú bổ sung." : appt.Note);
-                    });
-
-                    col.Item().PaddingTop(18).Row(r =>
-                    {
-                        r.RelativeItem().AlignCenter().Column(c =>
-                        {
-                            c.Item().Text("KHÁCH HÀNG").Bold();
-                            c.Item().Text("(Ký và ghi rõ họ tên)").FontSize(8).FontColor("#64748B");
-                            c.Item().PaddingTop(36).Text(appt.CustomerName);
-                        });
-                        r.RelativeItem().AlignCenter().Column(c =>
-                        {
-                            c.Item().Text("CỐ VẤN DỊCH VỤ").Bold();
-                            c.Item().Text("(Xác nhận tiếp nhận)").FontSize(8).FontColor("#64748B");
-                            c.Item().PaddingTop(36).Text(appt.AdvisorName ?? "Đại diện Xưởng");
-                        });
-                    });
-                });
-
-                page.Footer().AlignCenter().Text($"In lúc {DateTime.Now:dd/MM/yyyy HH:mm} · MiniBooking").FontSize(8).FontColor("#64748B");
-            });
-        }).GeneratePdf();
+        pdf.AddSignatureRow("KHÁCH HÀNG", appt.CustomerName, "CỐ VẤN DỊCH VỤ", appt.AdvisorName ?? "Đại diện Xưởng");
+        return pdf.Finish();
     }
 
     public byte[] ExportTableExcel(ExportTableRequest req)
@@ -313,58 +280,21 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         var cols = req.Columns is { Count: > 0 } ? req.Columns : ["Nội dung"];
         var rows = req.Rows ?? [];
 
-        return Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(cols.Count > 5 ? PageSizes.A4.Landscape() : PageSizes.A4);
-                page.Margin(12, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#0F172A"));
+        using var pdf = new LowMemPdfWriter(
+            "MINIBOOKING · BÁO CÁO DỮ LIỆU XƯỞNG DỊCH VỤ",
+            title.ToUpperInvariant(),
+            $"Tổng số: {rows.Count} bản ghi",
+            $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            "MiniBooking Enterprise · Báo cáo tổng hợp",
+            landscape: cols.Count > 5);
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Text(title).FontSize(13).Bold().FontColor("#0F766E");
-                    col.Item().Text($"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm} · {rows.Count} dòng").FontSize(8).FontColor("#64748B");
-                    col.Item().PaddingTop(4).LineHorizontal(1.5f).LineColor("#0F766E");
-                });
+        var stringRows = rows
+            .Select(r => (IReadOnlyList<string>)Enumerable.Range(0, cols.Count).Select(i => i < r.Count ? JsonCellToString(r[i]) : "").ToArray())
+            .ToList();
+        var weights = Enumerable.Repeat(1.0, cols.Count).ToArray();
+        pdf.AddTable(cols, weights, stringRows);
 
-                page.Content().PaddingTop(8).Table(table =>
-                {
-                    table.ColumnsDefinition(cd =>
-                    {
-                        for (var i = 0; i < cols.Count; i++) cd.RelativeColumn();
-                    });
-
-                    table.Header(h =>
-                    {
-                        foreach (var c in cols)
-                        {
-                            h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4)
-                                .Text(c).FontColor("#FFFFFF").Bold().FontSize(8);
-                        }
-                    });
-
-                    for (var rIdx = 0; rIdx < rows.Count; rIdx++)
-                    {
-                        var row = rows[rIdx];
-                        var bg = rIdx % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                        for (var cIdx = 0; cIdx < cols.Count; cIdx++)
-                        {
-                            var val = cIdx < row.Count ? JsonCellToString(row[cIdx]) : "";
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").PaddingVertical(4).PaddingHorizontal(4).Text(val);
-                        }
-                    }
-                });
-
-                page.Footer().AlignCenter().Text(t =>
-                {
-                    t.Span("Trang ").FontSize(8).FontColor("#64748B");
-                    t.CurrentPageNumber().FontSize(8).FontColor("#64748B");
-                    t.Span(" / ").FontSize(8).FontColor("#64748B");
-                    t.TotalPages().FontSize(8).FontColor("#64748B");
-                });
-            });
-        }).GeneratePdf();
+        return pdf.Finish();
     }
 
     private IQueryable<Appointment> QueryAppointments(Guid orgId, string? status, string? dealer, string? date, string? q)
@@ -443,14 +373,20 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         }
     }
 
-    private static string StatusLabel(ApptStatus s) => s switch
+    public static string StatusLabel(ApptStatus s) => s switch
     {
-        ApptStatus.Requested => "Chờ xác nhận",
-        ApptStatus.Confirmed => "Đã xác nhận",
-        ApptStatus.CheckedIn => "Đã tiếp nhận (RO)",
+        ApptStatus.Requested => "Đã đặt (Booked)",
+        ApptStatus.Confirmed => "Đã xác nhận (SMS/ZNS)",
+        ApptStatus.CheckedIn => "Đã Check-in (RO)",
+        ApptStatus.AssignedBayAndTech => "Đã gán Khoang & KTV",
+        ApptStatus.InService => "Đang sửa chữa",
+        ApptStatus.QualityCheck => "Kiểm tra QC",
+        ApptStatus.ReadyForPickup => "Sẵn sàng giao xe",
         ApptStatus.Done => "Hoàn tất",
         ApptStatus.Cancelled => "Đã hủy",
-        ApptStatus.NoShow => "Không đến",
+        ApptStatus.NoShow => "Không đến (No-Show)",
+        ApptStatus.Waitlisted => "Hàng chờ (Waitlist)",
+        ApptStatus.Rescheduled => "Đã dời lịch",
         _ => s.ToString()
     };
 

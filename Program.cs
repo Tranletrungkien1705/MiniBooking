@@ -8,10 +8,9 @@ using Microsoft.IdentityModel.Tokens;
 using MiniBooking.Data;
 using MiniBooking.Models;
 using MiniBooking.Services;
-using QuestPDF.Infrastructure;
 using Serilog;
 
-QuestPDF.Settings.License = LicenseType.Community;
+LowMemPdfWriter.EnsureFontResolver();
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minibooking");
@@ -22,13 +21,15 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PO
 
 var conn = Environment.GetEnvironmentVariable("CONNECTION_STRING")
     ?? builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minibooking.db";
+var usePostgres = DbUtil.IsPostgres(conn);
 builder.Services.AddDbContext<AppDbContext>(o =>
 {
-    if (DbUtil.IsPostgres(conn)) o.UseNpgsql(DbUtil.ToNpgsql(conn));
+    if (usePostgres) o.UseNpgsql(DbUtil.ToNpgsql(conn));
     else o.UseSqlite(conn);
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IMasterAndBiService, MasterAndBiService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddHttpClient();
 
@@ -40,8 +41,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     o.RequireHttpsMetadata = ssoAuthority.StartsWith("https");
     o.TokenValidationParameters = new TokenValidationParameters
     {
-        ValidateIssuer = true, ValidIssuer = ssoAuthority,
-        ValidateAudience = false, ValidateLifetime = true, NameClaimType = "name", RoleClaimType = "role"
+        ValidateIssuer = true,
+        ValidIssuer = ssoAuthority,
+        ValidateAudience = false,
+        ValidateLifetime = true,
+        NameClaimType = "name",
+        RoleClaimType = "role"
     };
     o.Events = new JwtBearerEvents
     {
@@ -64,8 +69,36 @@ builder.Services.AddFleetObs();
 
 var app = builder.Build();
 app.UseForwardedHeaders();
-using (var scope = app.Services.CreateScope())
+
+if (usePostgres && !app.Environment.IsEnvironment("Testing"))
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        _ = Task.Run(async () =>
+        {
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                try
+                {
+                    using var scope = app.Services.CreateScope();
+                    await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+                    app.Logger.LogInformation("PostgreSQL background seeding completed.");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    app.Logger.LogWarning(ex, "PostgreSQL background seeding attempt {Attempt} failed.", attempt);
+                    if (attempt < 3) await Task.Delay(3000);
+                }
+            }
+        });
+    });
+}
+else
+{
+    using var scope = app.Services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+}
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minibooking");
@@ -75,8 +108,10 @@ app.UseAuthorization();
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
 {
     app = "minibooking",
-    sub = u.FindFirst("sub")?.Value, name = u.Identity?.Name ?? u.FindFirst("name")?.Value,
-    email = u.FindFirst("email")?.Value, tenant = u.FindFirst("tenant")?.Value,
+    sub = u.FindFirst("sub")?.Value,
+    name = u.Identity?.Name ?? u.FindFirst("name")?.Value,
+    email = u.FindFirst("email")?.Value,
+    tenant = u.FindFirst("tenant")?.Value,
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
@@ -187,9 +222,19 @@ app.Use(async (ctx, next) =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.MapGet("/healthz", () => "ok");
+app.MapGet("/healthz", () => "ok").AllowAnonymous();
 
-// ---- Công khai: khách đặt lịch + tra trạng thái ----
+// ---- Công khai: khách đặt lịch + tra trạng thái + danh mục dịch vụ công khai ----
+app.MapGet("/api/v1/public/catalog", async (AppDbContext db, ITenantContext tc) =>
+{
+    var org = tc.OrgId;
+    var dealers = await db.Dealers.AsNoTracking().Where(d => d.OrgId == org && d.Active).OrderBy(d => d.Code)
+        .Select(d => new { d.Code, d.Name, d.Address, d.Province, d.OpenTime, d.CloseTime }).ToListAsync();
+    var services = await db.ServiceCatalogs.AsNoTracking().Where(s => s.OrgId == org && s.Active).OrderBy(s => s.Category).ThenBy(s => s.ServiceCode)
+        .Select(s => new { s.ServiceCode, s.Name, s.Category, s.StdDurationMinutes, s.EstimatedTotalCost, s.DepositRequired, s.DepositAmount }).ToListAsync();
+    return Results.Ok(new { dealers, services });
+}).AllowAnonymous();
+
 app.MapPost("/api/book", async (BookDto dto, IBookingService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.CustomerName) || string.IsNullOrWhiteSpace(dto.Phone))
@@ -197,17 +242,20 @@ app.MapPost("/api/book", async (BookDto dto, IBookingService svc) =>
     if (dto.PreferredAt == default) return Results.BadRequest(new { error = "Cần PreferredAt (thời gian mong muốn)." });
     try { return Results.Ok(await svc.BookAsync(dto)); }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-});
+}).AllowAnonymous();
 
-app.MapGet("/api/book/{code}", async (string code, IBookingService svc) =>
+app.MapGet("/api/book/{code}", async (string code, string? phoneLast4, IBookingService svc) =>
 {
-    var r = await svc.StatusAsync(code);
+    var r = await svc.StatusAsync(code, phoneLast4);
     return r is null ? Results.NotFound(new { code, found = false }) : Results.Ok(r);
-});
+}).AllowAnonymous();
 
-// ---- Nội bộ (SSO): quản lý lịch hẹn ----
-app.MapGet("/api/appointments", async (IBookingService svc, string? status, string? dealer, string? date, string? q) =>
-    Results.Ok(await svc.ListAsync(status, dealer, date, q))).RequireAuthorization();
+app.MapGet("/api/slots", async (string? date, string? dealer, string? serviceCode, IBookingService svc) =>
+    Results.Ok(await svc.SlotsAsync(date ?? DateTime.Today.ToString("yyyy-MM-dd"), dealer, serviceCode))).AllowAnonymous();
+
+// ---- Nội bộ (SSO): quản lý lịch hẹn & máy trạng thái ----
+app.MapGet("/api/appointments", async (IBookingService svc, string? status, string? dealer, string? date, string? q, int? page, int? pageSize) =>
+    Results.Ok(await svc.ListAsync(status, dealer, date, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 
 app.MapGet("/api/appointments/{code}", async (string code, IBookingService svc) =>
 {
@@ -235,46 +283,109 @@ app.MapPost("/api/appointments/{code}/checkin", async (string code, CheckInDto d
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapPost("/api/appointments/{code}/done", async (string code, IBookingService svc) =>
+app.MapPost("/api/appointments/{code}/assign", async (string code, AssignBayTechDto dto, IBookingService svc) =>
 {
-    var r = await svc.DoneAsync(code);
+    try
+    {
+        var r = await svc.AssignBayAndTechAsync(code, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không thể phân khoang/KTV ở trạng thái hiện tại." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/start-service", async (string code, IBookingService svc) =>
+{
+    var r = await svc.StartServiceAsync(code);
+    return r is null ? Results.NotFound(new { code, error = "Lịch chưa sẵn sàng đưa vào khoang." }) : Results.Ok(r);
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/quality-check", async (string code, QcDto dto, IBookingService svc) =>
+{
+    var r = await svc.QualityCheckAsync(code, dto);
+    return r is null ? Results.NotFound(new { code, error = "Lịch chưa ở trạng thái đang sửa chữa." }) : Results.Ok(r);
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/ready-pickup", async (string code, IBookingService svc) =>
+{
+    var r = await svc.ReadyForPickupAsync(code);
+    return r is null ? Results.NotFound(new { code, error = "Lịch chưa qua kiểm tra chất lượng." }) : Results.Ok(r);
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/done", async (string code, IBookingService svc, DoneDto? dto) =>
+{
+    var r = await svc.DoneAsync(code, dto);
     return r is null ? Results.NotFound(new { code, error = "Lịch chưa check-in." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/appointments/{code}/cancel", async (string code, IBookingService svc, bool? noShow, string? reason) =>
+app.MapPost("/api/appointments/{code}/cancel", async (string code, IBookingService svc, bool? noShow, string? reason, string? reasonCode, string? faultAttribution) =>
 {
-    var r = await svc.CancelAsync(code, noShow ?? false, reason);
+    var r = await svc.CancelAsync(code, noShow ?? false, reason, reasonCode, faultAttribution);
     return r is null ? Results.NotFound(new { code, error = "Không hủy được (đã xong/đã hủy)." }) : Results.Ok(r);
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/reschedule", async (string code, RescheduleDto dto, IBookingService svc) =>
+{
+    try
+    {
+        var r = await svc.RescheduleAsync(code, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không tìm thấy lịch để dời." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/reopen", async (string code, ReopenDto dto, IBookingService svc) =>
+{
+    try
+    {
+        var r = await svc.ReopenAsync(code, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không tìm thấy lịch hẹn." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
 app.MapGet("/api/calendar", async (string date, IBookingService svc, string? dealer) =>
     Results.Ok(await svc.CalendarAsync(date, dealer))).RequireAuthorization();
 
-app.MapGet("/api/slots", async (string? date, IBookingService svc, string? dealer) =>
-    Results.Ok(await svc.SlotsAsync(date ?? DateTime.Today.ToString("yyyy-MM-dd"), dealer)));
+app.MapGet("/api/v1/dispatch/board", async (string? date, string? dealer, IBookingService svc) =>
+    Results.Ok(await svc.DispatchBoardAsync(date ?? DateTime.Today.ToString("yyyy-MM-dd"), dealer))).RequireAuthorization();
 
 app.MapGet("/api/stats", async (IBookingService svc) => Results.Ok(await svc.StatsAsync())).RequireAuthorization();
 
-// ---- Khoang dịch vụ (ServiceBay) ----
-app.MapGet("/api/bays", async (IBookingService svc, string? dealer) =>
-    Results.Ok(await svc.ListBaysAsync(dealer))).RequireAuthorization();
+// ---- Khoang dịch vụ (ServiceBay CRUD) ----
+app.MapGet("/api/bays", async (IBookingService svc, string? dealer, string? q, int? page, int? pageSize) =>
+    Results.Ok(await svc.ListBaysAsync(dealer, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 
 app.MapPost("/api/bays", async (AddBayDto dto, IBookingService svc) =>
     string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Name)
         ? Results.BadRequest(new { error = "Cần Code và Name." }) : Results.Ok(await svc.AddBayAsync(dto))).RequireAuthorization();
 
-// ---- Kỹ thuật viên (Ser_Engineer): roster + tải công việc ----
-app.MapGet("/api/engineers", async (IBookingService svc, string? dealer) =>
-    Results.Ok(await svc.ListEngineersAsync(dealer))).RequireAuthorization();
+app.MapPut("/api/bays/{code}", async (string code, AddBayDto dto, IBookingService svc) =>
+    Results.Ok(await svc.AddBayAsync(dto with { Code = code }))).RequireAuthorization();
+
+app.MapDelete("/api/bays/{code}", async (string code, IBookingService svc) =>
+{
+    try { return await svc.DeleteBayAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound(); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+// ---- Kỹ thuật viên (Engineer CRUD + Workload) ----
+app.MapGet("/api/engineers", async (IBookingService svc, string? dealer, string? q, int? page, int? pageSize) =>
+    Results.Ok(await svc.ListEngineersAsync(dealer, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 
 app.MapPost("/api/engineers", async (AddEngineerDto dto, IBookingService svc) =>
     string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Name)
         ? Results.BadRequest(new { error = "Cần Code và Name." }) : Results.Ok(await svc.AddEngineerAsync(dto))).RequireAuthorization();
 
+app.MapPut("/api/engineers/{code}", async (string code, AddEngineerDto dto, IBookingService svc) =>
+    Results.Ok(await svc.AddEngineerAsync(dto with { Code = code }))).RequireAuthorization();
+
+app.MapDelete("/api/engineers/{code}", async (string code, IBookingService svc) =>
+    await svc.DeleteEngineerAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
 app.MapGet("/api/engineers/workload", async (string date, IBookingService svc, string? dealer) =>
     Results.Ok(await svc.EngineerWorkloadAsync(date, dealer))).RequireAuthorization();
 
-// ---- Chăm sóc KH dịch vụ (Ser_CustomerCare): nhắc bảo dưỡng/sinh nhật → liên hệ → đặt lịch ----
+// ---- Chăm sóc KH dịch vụ ----
 app.MapPost("/api/care", async (CreateReminderDto dto, IBookingService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.CustomerName) || string.IsNullOrWhiteSpace(dto.Phone))
@@ -282,33 +393,144 @@ app.MapPost("/api/care", async (CreateReminderDto dto, IBookingService svc) =>
     return Results.Ok(await svc.CreateReminderAsync(dto));
 }).RequireAuthorization();
 
-app.MapGet("/api/care", async (IBookingService svc, string? status, string? careType, string? dueBefore) =>
-    Results.Ok(await svc.ListRemindersAsync(status, careType, dueBefore))).RequireAuthorization();
+app.MapGet("/api/care", async (IBookingService svc, string? status, string? careType, string? dueBefore, string? q, int? page, int? pageSize) =>
+    Results.Ok(await svc.ListRemindersAsync(status, careType, dueBefore, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 
 app.MapPost("/api/care/{id:long}/contact", async (long id, ContactDto dto, IBookingService svc) =>
 {
-    var r = await svc.ContactReminderAsync(id, dto.Note);
+    var r = await svc.ContactReminderAsync(id, dto.Note, dto.Channel, dto.Outcome, dto.PromisedDate, dto.ContactedBy);
+    return r is null ? Results.NotFound(new { id, error = "Không thấy nhắc hoặc đã đặt lịch/đóng." }) : Results.Ok(r);
+}).RequireAuthorization();
+
+app.MapPost("/api/care/{id:long}/close", async (long id, CloseReminderDto dto, IBookingService svc) =>
+{
+    var r = await svc.CloseReminderAsync(id, dto);
     return r is null ? Results.NotFound(new { id, error = "Không thấy nhắc hoặc đã đặt lịch/đóng." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 app.MapPost("/api/care/{id:long}/convert", async (long id, ConvertDto dto, IBookingService svc) =>
 {
     if (dto.PreferredAt == default) return Results.BadRequest(new { error = "Cần PreferredAt." });
-    var r = await svc.ConvertReminderAsync(id, dto);
-    return r is null ? Results.NotFound(new { id, error = "Không thấy nhắc hoặc đã đặt lịch." }) : Results.Ok(r);
+    try
+    {
+        var r = await svc.ConvertReminderAsync(id, dto);
+        return r is null ? Results.NotFound(new { id, error = "Không thấy nhắc hoặc đã đặt lịch." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
+
+app.MapGet("/api/care/{id:long}/logs", async (long id, IBookingService svc) =>
+    Results.Ok(await svc.GetReminderLogsAsync(id))).RequireAuthorization();
 
 app.MapGet("/api/care-stats", async (IBookingService svc) => Results.Ok(await svc.CareStatsAsync())).RequireAuthorization();
 
+// ---- Waitlist & Audit Logs ----
+app.MapGet("/api/v1/waitlist", async (string? dealer, string? status, int? page, int? pageSize, IBookingService svc) =>
+    Results.Ok(await svc.ListWaitlistAsync(dealer, status, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+
+app.MapPost("/api/v1/waitlist", async (CreateWaitlistDto dto, IBookingService svc) =>
+    Results.Ok(await svc.CreateWaitlistAsync(dto))).RequireAuthorization();
+
+app.MapPost("/api/v1/waitlist/{id:long}/promote", async (long id, PromoteWaitlistDto dto, IBookingService svc) =>
+{
+    try
+    {
+        var r = await svc.PromoteWaitlistAsync(id, dto);
+        return r is null ? Results.NotFound(new { id, error = "Không tìm thấy hàng chờ." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapDelete("/api/v1/waitlist/{id:long}", async (long id, IBookingService svc) =>
+    await svc.CancelWaitlistAsync(id) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/audit-logs", async (string? entityCode, int? page, int? pageSize, IBookingService svc) =>
+    Results.Ok(await svc.ListAuditLogsAsync(entityCode, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+
+// ---- Master Data Full CRUD (/api/v1/masters/...) ----
+app.MapGet("/api/v1/masters/dealers", async (string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListDealersAsync(q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/dealers", async (UpsertDealerDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertDealerAsync(dto))).RequireAuthorization();
+app.MapPut("/api/v1/masters/dealers/{code}", async (string code, UpsertDealerDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertDealerAsync(dto with { Code = code }))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/dealers/{code}", async (string code, IMasterAndBiService svc) =>
+{
+    try { return await svc.DeleteDealerAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound(); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/service-catalogs", async (string? category, string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListServiceCatalogsAsync(category, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/service-catalogs", async (UpsertServiceCatalogDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertServiceCatalogAsync(dto))).RequireAuthorization();
+app.MapPut("/api/v1/masters/service-catalogs/{code}", async (string code, UpsertServiceCatalogDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertServiceCatalogAsync(dto with { ServiceCode = code }))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/service-catalogs/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteServiceCatalogAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/care-templates", async (string? careType, string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListCareTemplatesAsync(careType, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/care-templates", async (UpsertCareTemplateDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertCareTemplateAsync(dto))).RequireAuthorization();
+app.MapPut("/api/v1/masters/care-templates/{code}", async (string code, UpsertCareTemplateDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertCareTemplateAsync(dto with { RuleCode = code }))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/care-templates/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteCareTemplateAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/advisors", async (string? dealer, string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListAdvisorsAsync(dealer, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/advisors", async (UpsertAdvisorDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertAdvisorAsync(dto))).RequireAuthorization();
+app.MapPut("/api/v1/masters/advisors/{code}", async (string code, UpsertAdvisorDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertAdvisorAsync(dto with { Code = code }))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/advisors/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteAdvisorAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/customers", async (string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListCustomerVehiclesAsync(q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/customers", async (UpsertCustomerVehicleDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertCustomerVehicleAsync(dto))).RequireAuthorization();
+app.MapPut("/api/v1/masters/customers/{code}", async (string code, UpsertCustomerVehicleDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertCustomerVehicleAsync(dto with { CustomerCode = code }))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/customers/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteCustomerVehicleAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/shifts", async (string? date, string? dealer, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListShiftsAsync(date, dealer, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/shifts", async (UpsertShiftDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertShiftAsync(dto))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/shifts/{id:long}", async (long id, IMasterAndBiService svc) =>
+    await svc.DeleteShiftAsync(id) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/blocks", async (string? dealer, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListBlocksAsync(dealer, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/blocks", async (UpsertBlockDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertBlockAsync(dto))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/blocks/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteBlockAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/v1/masters/reason-codes", async (string? category, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListReasonCodesAsync(category, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/reason-codes", async (UpsertReasonCodeDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertReasonCodeAsync(dto))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/reason-codes/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteReasonCodeAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+// ---- Workshop Booking BI Reports ----
+app.MapGet("/api/v1/reports/bi", async (string? from, string? to, string? dealer, IMasterAndBiService svc) =>
+    Results.Ok(await svc.GetBiReportAsync(from, to, dealer))).RequireAuthorization();
+
+// ---- Org & Import (secured) ----
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "bok_" + Guid.NewGuid().ToString("N") };
-    db.Orgs.Add(org); await db.SaveChangesAsync();
+    db.Orgs.Add(org);
+    await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-});
+}).RequireAuthorization();
 
-// Import kỹ thuật viên thật từ Ser_Engineer (dedupe theo Code)
 app.MapPost("/api/import/engineers", async (List<ImportEngineerDto> rows, AppDbContext db, ITenantContext tc) =>
 {
     if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
@@ -319,14 +541,14 @@ app.MapPost("/api/import/engineers", async (List<ImportEngineerDto> rows, AppDbC
     {
         if (string.IsNullOrWhiteSpace(row.Code)) { skipped++; continue; }
         if (existCodes.Contains(row.Code.Trim())) { skipped++; continue; }
-        db.Engineers.Add(new Engineer { OrgId = orgId, Code = row.Code.Trim(), Name = row.Name?.Trim() ?? row.Code.Trim(), Skill = row.Skill, DealerCode = row.DealerCode ?? "", Active = row.Active });
-        existCodes.Add(row.Code.Trim()); added++;
+        db.Engineers.Add(new Engineer { OrgId = orgId, Code = row.Code.Trim(), Name = row.Name?.Trim() ?? row.Code.Trim(), Skill = row.Skill, DealerCode = row.DealerCode ?? "VN001", Active = row.Active });
+        existCodes.Add(row.Code.Trim());
+        added++;
     }
     await db.SaveChangesAsync();
     return Results.Ok(new { added, skipped, total = added + skipped });
-});
+}).RequireAuthorization();
 
-// Import lịch hẹn thật từ Ser_App/Ser_RO (dedupe theo Code)
 app.MapPost("/api/import/appointments", async (List<ImportApptDto> rows, AppDbContext db, ITenantContext tc) =>
 {
     if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
@@ -344,14 +566,15 @@ app.MapPost("/api/import/appointments", async (List<ImportApptDto> rows, AppDbCo
             Phone = row.Phone ?? "", Vin = row.Vin, Plate = row.Plate,
             ServiceType = row.ServiceType ?? "Bảo dưỡng",
             PreferredAt = row.PreferredAt ?? DateTime.Now,
-            DealerCode = row.DealerCode ?? "", Engineer = row.Engineer,
-            Status = (ApptStatus)Math.Clamp(row.Status, 0, 5), Note = row.Note, RoNo = row.RoNo
+            DealerCode = row.DealerCode ?? "VN001", Engineer = row.Engineer,
+            Status = (ApptStatus)Math.Clamp(row.Status, 0, 11), Note = row.Note, RoNo = row.RoNo
         });
-        existCodes.Add(row.Code.Trim()); added++;
+        existCodes.Add(row.Code.Trim());
+        added++;
     }
     await db.SaveChangesAsync();
     return Results.Ok(new { added, skipped, total = added + skipped });
-});
+}).RequireAuthorization();
 
 // ---- Export Excel (.xlsx) & PDF (.pdf) ----
 app.MapGet("/api/v1/export/bookings.xlsx", async (IExportService exp, string? status, string? dealer, string? date, string? q, CancellationToken ct) =>
@@ -384,6 +607,8 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
     if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
     return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu.pdf");
 }).RequireAuthorization();
+
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

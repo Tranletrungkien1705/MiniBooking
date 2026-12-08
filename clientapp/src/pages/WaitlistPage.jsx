@@ -1,0 +1,256 @@
+import React, { useEffect, useState } from 'react';
+import { api, fmtDate, fmtDT } from '../api';
+import { Icon, Modal, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
+
+export default function WaitlistPage({ onToast, refreshKey }) {
+  const [waitlist, setWaitlist] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
+  const [audits, setAudits] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [showAdd, setShowAdd] = useState(false);
+  const [promoteItem, setPromoteItem] = useState(null);
+  const [bays, setBays] = useState([]);
+  const [engineers, setEngineers] = useState([]);
+
+  const [newForm, setNewForm] = useState({
+    customerName: '', phone: '', plate: '', dealerCode: 'VN001',
+    serviceCode: 'BD-10K', serviceType: 'Bảo dưỡng 10.000 km',
+    desiredDate: new Date().toISOString().slice(0, 10), desiredTimeRange: '08:00-11:30', priority: 1, note: ''
+  });
+
+  const [promoteForm, setPromoteForm] = useState({
+    preferredAt: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
+    bayCode: 'KHOANG-01', engineer: 'Nguyễn Văn Hùng', advisorName: 'CVDV Lê Thị Hương'
+  });
+
+  const load = async () => {
+    try {
+      const [w, a, b, e] = await Promise.all([
+        api(`/api/v1/waitlist?page=${page}&pageSize=${pageSize}${status ? `&status=${status}` : ''}`),
+        api('/api/v1/audit-logs?page=1&pageSize=15'),
+        api('/api/bays?pageSize=50'),
+        api('/api/engineers?pageSize=50')
+      ]);
+      setWaitlist(w);
+      setAudits(a);
+      setBays(b.items || []);
+      setEngineers(e.items || []);
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
+  useEffect(() => { load(); }, [page, pageSize, status, refreshKey]);
+
+  const submitAdd = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/v1/waitlist', { method: 'POST', body: { ...newForm, priority: Number(newForm.priority) } });
+      onToast(true, 'Đã thêm khách vào Hàng chờ Waitlist');
+      setShowAdd(false);
+      load();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
+  const submitPromote = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api(`/api/v1/waitlist/${promoteItem.id}/promote`, { method: 'POST', body: promoteForm });
+      onToast(true, `Đã xếp lịch thành công ${res.bookingCode} từ Waitlist`);
+      setPromoteItem(null);
+      load();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
+  const cancelEntry = async (id) => {
+    try {
+      await api(`/api/v1/waitlist/${id}`, { method: 'DELETE' });
+      onToast(true, 'Đã hủy khỏi hàng chờ');
+      load();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
+  return (
+    <div>
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title">Hàng chờ Slot trống (Waitlist) &amp; Tự động Lấp chỗ (Auto-Backfill)</h3>
+            <div className="muted">Khi có lịch hủy hoặc dời lịch, hệ thống tự đề xuất slot trống cho khách ưu tiên trong hàng chờ</div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <select style={{ width: 160 }} value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="Waiting">Đang chờ slot</option>
+              <option value="Offered">Đã mời nhận slot</option>
+              <option value="Converted">Đã xếp lịch hẹn</option>
+              <option value="Cancelled">Đã hủy</option>
+            </select>
+            <TableExportButtons
+              title="DanhSachChoWaitlist"
+              columns={['Mã WL', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Ngày mong muốn', 'Khung giờ', 'Ưu tiên', 'Trạng thái', 'Mã hẹn']}
+              rows={(waitlist.items || []).map((w) => [w.code, w.customerName, w.phone, w.plate || '', w.serviceType, fmtDate(w.desiredDate), w.desiredTimeRange, w.priority, w.status, w.convertedBookingCode || ''])}
+              onToast={onToast}
+            />
+            <button type="button" className="btn sm" onClick={() => setShowAdd(true)}>
+              <Icon name="plus" size={14} /> Thêm vào Waitlist
+            </button>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã WL</th>
+                <th>Khách hàng / SĐT</th>
+                <th>Biển số</th>
+                <th>Dịch vụ</th>
+                <th>Ngày &amp; Khung mong muốn</th>
+                <th>Ưu tiên</th>
+                <th>Trạng thái</th>
+                <th>Mã hẹn chuyển đổi</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {waitlist.items.length === 0 && <tr><td colSpan={9} className="muted">Chưa có khách trong hàng chờ.</td></tr>}
+              {waitlist.items.map((w) => (
+                <tr key={w.id}>
+                  <td className="mono"><strong>{w.code}</strong></td>
+                  <td><div><strong>{w.customerName}</strong></div><div className="muted mono">{w.phone}</div></td>
+                  <td className="mono">{w.plate || '—'}</td>
+                  <td>{w.serviceType}</td>
+                  <td><div>{fmtDate(w.desiredDate)}</div><div className="muted">{w.desiredTimeRange}</div></td>
+                  <td><span className={`badge ${w.priority === 1 ? 'danger' : 'info'}`}>Mức {w.priority}</span></td>
+                  <td><StatusBadge status={w.status} /></td>
+                  <td className="mono">{w.convertedBookingCode || '—'}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {(w.status === 'Waiting' || w.status === 'Offered') && (
+                        <>
+                          <button type="button" className="btn xs success" onClick={() => setPromoteItem(w)}>Xếp lịch ngay</button>
+                          <button type="button" className="btn xs danger" onClick={() => cancelEntry(w.id)}>Hủy</button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <PaginationBar
+            page={waitlist.page}
+            pageSize={waitlist.pageSize}
+            total={waitlist.total}
+            totalPages={waitlist.totalPages}
+            onPageChange={setPage}
+            onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
+          />
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">Nhật ký Dời lịch, Hủy lịch &amp; Audit Trail gần nhất</h3>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Mã lịch</th>
+                <th>Hành động</th>
+                <th>Từ → Sang</th>
+                <th>Người thực hiện</th>
+                <th>Mã lý do</th>
+                <th>Chi tiết</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(audits.items || []).map((l) => (
+                <tr key={l.id}>
+                  <td className="tnum">{fmtDT(l.createdAt)}</td>
+                  <td className="mono"><strong>{l.entityCode}</strong></td>
+                  <td><span className="badge primary">{l.action}</span></td>
+                  <td className="mono">{l.fromStatus || '—'} → {l.toStatus || '—'}</td>
+                  <td>{l.actor || '—'}</td>
+                  <td className="mono">{l.reason || '—'}</td>
+                  <td>{l.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showAdd && (
+        <Modal
+          title="Thêm khách vào Hàng chờ (Waitlist)"
+          onClose={() => setShowAdd(false)}
+          footer={
+            <>
+              <button type="button" className="btn ghost" onClick={() => setShowAdd(false)}>Đóng</button>
+              <button type="submit" form="wlAddForm" className="btn">Lưu vào hàng chờ</button>
+            </>
+          }
+        >
+          <form id="wlAddForm" onSubmit={submitAdd} className="form-grid">
+            <div><label>Khách hàng *</label><input required value={newForm.customerName} onChange={(e) => setNewForm({ ...newForm, customerName: e.target.value })} /></div>
+            <div><label>Số điện thoại *</label><input required value={newForm.phone} onChange={(e) => setNewForm({ ...newForm, phone: e.target.value })} /></div>
+            <div><label>Biển số</label><input value={newForm.plate} onChange={(e) => setNewForm({ ...newForm, plate: e.target.value })} /></div>
+            <div><label>Dịch vụ</label><input value={newForm.serviceType} onChange={(e) => setNewForm({ ...newForm, serviceType: e.target.value })} /></div>
+            <div><label>Ngày mong muốn</label><input type="date" value={newForm.desiredDate} onChange={(e) => setNewForm({ ...newForm, desiredDate: e.target.value })} /></div>
+            <div><label>Khung giờ mong muốn</label><input value={newForm.desiredTimeRange} onChange={(e) => setNewForm({ ...newForm, desiredTimeRange: e.target.value })} /></div>
+            <div>
+              <label>Độ ưu tiên</label>
+              <select value={newForm.priority} onChange={(e) => setNewForm({ ...newForm, priority: e.target.value })}>
+                <option value={1}>Mức 1 — VIP / Khẩn</option>
+                <option value={2}>Mức 2 — Tiêu chuẩn</option>
+                <option value={3}>Mức 3 — Linh hoạt</option>
+              </select>
+            </div>
+            <div><label>Ghi chú</label><input value={newForm.note} onChange={(e) => setNewForm({ ...newForm, note: e.target.value })} /></div>
+          </form>
+        </Modal>
+      )}
+
+      {promoteItem && (
+        <Modal
+          title={`Xếp slot chính thức từ Waitlist ${promoteItem.code}`}
+          onClose={() => setPromoteItem(null)}
+          footer={
+            <>
+              <button type="button" className="btn ghost" onClick={() => setPromoteItem(null)}>Hủy</button>
+              <button type="submit" form="wlPromoteForm" className="btn success">Tạo &amp; Xác nhận Lịch hẹn</button>
+            </>
+          }
+        >
+          <form id="wlPromoteForm" onSubmit={submitPromote} className="form-grid">
+            <div><label>Thời gian hẹn chính thức *</label><input type="datetime-local" required value={promoteForm.preferredAt} onChange={(e) => setPromoteForm({ ...promoteForm, preferredAt: e.target.value })} /></div>
+            <div>
+              <label>Khoang dịch vụ *</label>
+              <select value={promoteForm.bayCode} onChange={(e) => setPromoteForm({ ...promoteForm, bayCode: e.target.value })}>
+                {bays.filter((b) => b.active).map((b) => <option key={b.code} value={b.code}>{b.code} — {b.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label>Kỹ thuật viên *</label>
+              <select value={promoteForm.engineer} onChange={(e) => setPromoteForm({ ...promoteForm, engineer: e.target.value })}>
+                {engineers.filter((x) => x.active).map((x) => <option key={x.code} value={x.name}>{x.code} — {x.name}</option>)}
+              </select>
+            </div>
+            <div><label>CVDV tiếp nhận</label><input value={promoteForm.advisorName} onChange={(e) => setPromoteForm({ ...promoteForm, advisorName: e.target.value })} /></div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}

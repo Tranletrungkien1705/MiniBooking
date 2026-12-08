@@ -1,0 +1,210 @@
+import React, { useEffect, useState } from 'react';
+import { api, downloadExport, fmtDT, fmtMoney } from '../api';
+import { Icon, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
+
+export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
+  const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
+  const [filters, setFilters] = useState({ q: '', status: '', dealer: '', date: '' });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        ...(filters.q ? { q: filters.q } : {}),
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.dealer ? { dealer: filters.dealer } : {}),
+        ...(filters.date ? { date: filters.date } : {})
+      });
+      const res = await api(`/api/appointments?${qs}`);
+      setData(res);
+    } catch (e) {
+      if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, [page, pageSize, filters.status, filters.dealer, filters.date, refreshKey]);
+
+  const quickStep = async (url, msg) => {
+    try {
+      await api(url, { method: 'POST', body: {} });
+      onToast(true, msg);
+      load();
+    } catch (e) {
+      if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <div>
+          <h3 className="card-title">Quản lý Lịch hẹn &amp; Máy trạng thái 8 bước (Appointment-to-Bay)</h3>
+          <div className="muted">Booked → Confirmed (SMS/ZNS) → CheckedIn (RO) → AssignedBayAndTech → InService → QC → ReadyForPickup → Completed / NoShow / Cancelled</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <TableExportButtons
+            title="DanhSachLichHen"
+            columns={['Mã hẹn', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Chi nhánh', 'Khoang', 'KTV', 'Số RO', 'Dự toán', 'Trạng thái']}
+            rows={(data.items || []).map((a) => [a.code, a.customerName, a.phone, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.dealerCode, a.bayCode || '', a.engineer || '', a.roNo || '', a.estimatedCost, a.statusText])}
+            onToast={onToast}
+          />
+          <button type="button" className="btn sm" onClick={() => onOpenNew()}>
+            <Icon name="plus" size={14} /> Đặt lịch mới
+          </button>
+        </div>
+      </div>
+
+      <div className="filter-bar">
+        <div className="f-item" style={{ flex: 2 }}>
+          <label>Tìm kiếm (Mã hẹn, Tên, SĐT, Biển số, RO)</label>
+          <input
+            value={filters.q}
+            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load(); } }}
+            placeholder="Nhập từ khóa và nhấn Enter..."
+          />
+        </div>
+        <div className="f-item">
+          <label>Trạng thái</label>
+          <select value={filters.status} onChange={(e) => { setPage(1); setFilters({ ...filters, status: e.target.value }); }}>
+            <option value="">Tất cả trạng thái</option>
+            <option value="Requested">Đã đặt (Booked)</option>
+            <option value="Confirmed">Đã xác nhận (SMS/ZNS)</option>
+            <option value="CheckedIn">Đã Check-in (RO)</option>
+            <option value="AssignedBayAndTech">Đã gán Khoang &amp; KTV</option>
+            <option value="InService">Đang sửa chữa</option>
+            <option value="QualityCheck">Kiểm tra QC</option>
+            <option value="ReadyForPickup">Sẵn sàng giao xe</option>
+            <option value="Done">Hoàn tất</option>
+            <option value="NoShow">No-Show</option>
+            <option value="Cancelled">Đã hủy</option>
+          </select>
+        </div>
+        <div className="f-item">
+          <label>Chi nhánh</label>
+          <select value={filters.dealer} onChange={(e) => { setPage(1); setFilters({ ...filters, dealer: e.target.value }); }}>
+            <option value="">Tất cả chi nhánh</option>
+            <option value="VN001">VN001 - Cầu Giấy</option>
+            <option value="VN002">VN002 - Long Biên</option>
+            <option value="VN003">VN003 - Quận 7</option>
+          </select>
+        </div>
+        <div className="f-item">
+          <label>Ngày hẹn</label>
+          <input type="date" value={filters.date} onChange={(e) => { setPage(1); setFilters({ ...filters, date: e.target.value }); }} />
+        </div>
+        <button type="button" className="btn sm" onClick={() => { setPage(1); load(); }}>Tìm kiếm</button>
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã hẹn</th>
+              <th>Khách hàng / SĐT</th>
+              <th>Xe / Biển số</th>
+              <th>Dịch vụ / Thời lượng</th>
+              <th>Thời gian hẹn</th>
+              <th>Khoang / KTV</th>
+              <th>RO / CVDV</th>
+              <th>Dự toán / Thực thu</th>
+              <th>Trạng thái</th>
+              <th>Chuyển trạng thái</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && <tr><td colSpan={10} className="muted">Đang tải danh sách...</td></tr>}
+            {!loading && data.items.length === 0 && <tr><td colSpan={10} className="muted">Không có lịch hẹn nào khớp bộ lọc.</td></tr>}
+            {data.items.map((a) => (
+              <tr key={a.code} onClick={() => onOpenDetail(a.code)} style={{ cursor: 'pointer' }}>
+                <td>
+                  <div className="mono"><strong>{a.code}</strong></div>
+                  <div className="muted" style={{ fontSize: 11 }}>{a.dealerCode} · {a.channelCode}</div>
+                </td>
+                <td>
+                  <div><strong>{a.customerName}</strong></div>
+                  <div className="muted mono">{a.phone}</div>
+                </td>
+                <td>
+                  <div className="mono"><strong>{a.plate || '—'}</strong></div>
+                  <div className="muted mono" style={{ fontSize: 11 }}>{a.vin || '—'}</div>
+                </td>
+                <td>
+                  <div>{a.serviceType}</div>
+                  <div className="muted tnum">{a.estimatedMinutes}p (+{a.bufferMinutes}p)</div>
+                </td>
+                <td className="tnum">{fmtDT(a.preferredAt)}</td>
+                <td>
+                  <div><strong>{a.bayCode || '—'}</strong></div>
+                  <div className="muted">{a.engineer || 'Chưa gán'}</div>
+                </td>
+                <td>
+                  <div className="mono">{a.roNo || '—'}</div>
+                  <div className="muted">{a.advisorName || '—'}</div>
+                </td>
+                <td className="tnum">
+                  <div>{fmtMoney(a.estimatedCost)}</div>
+                  {a.actualCost != null && <div className="muted">Thực: {fmtMoney(a.actualCost)}</div>}
+                </td>
+                <td><StatusBadge status={a.status} /></td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {a.status === 'Requested' && (
+                      <button type="button" className="btn xs info" onClick={() => onOpenAction(a, 'confirm')}>Xác nhận</button>
+                    )}
+                    {(a.status === 'Confirmed' || a.status === 'Requested') && (
+                      <button type="button" className="btn xs" onClick={() => onOpenAction(a, 'checkin')}>Check-in</button>
+                    )}
+                    {a.status === 'CheckedIn' && (
+                      <button type="button" className="btn xs info" onClick={() => onOpenAction(a, 'assign')}>Gán Khoang/KTV</button>
+                    )}
+                    {a.status === 'AssignedBayAndTech' && (
+                      <button type="button" className="btn xs" onClick={() => quickStep(`/api/appointments/${a.code}/start-service`, `Bắt đầu sửa ${a.code}`)}>Bắt đầu sửa</button>
+                    )}
+                    {a.status === 'InService' && (
+                      <button type="button" className="btn xs warning" onClick={() => onOpenAction(a, 'qc')}>QC</button>
+                    )}
+                    {a.status === 'QualityCheck' && (
+                      <button type="button" className="btn xs info" onClick={() => quickStep(`/api/appointments/${a.code}/ready-pickup`, `${a.code} sẵn sàng giao`)}>Sẵn sàng giao</button>
+                    )}
+                    {['CheckedIn', 'AssignedBayAndTech', 'InService', 'QualityCheck', 'ReadyForPickup'].includes(a.status) && (
+                      <button type="button" className="btn xs success" onClick={() => onOpenAction(a, 'done')}>Hoàn tất</button>
+                    )}
+                    {!['Done', 'Cancelled', 'NoShow', 'Rescheduled'].includes(a.status) && (
+                      <>
+                        <button type="button" className="btn xs ghost" onClick={() => onOpenAction(a, 'reschedule')}>Dời</button>
+                        <button type="button" className="btn xs danger" onClick={() => onOpenAction(a, 'cancel')}>Hủy</button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="btn xs ghost"
+                      onClick={() => downloadExport(`/api/v1/export/bookings/${a.code}/slip.pdf`, `phieu-hen-${a.code}.pdf`).catch((e) => onToast(false, e.message))}
+                    >
+                      PDF
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <PaginationBar
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total}
+          totalPages={data.totalPages}
+          onPageChange={setPage}
+          onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
+        />
+      </div>
+    </div>
+  );
+}

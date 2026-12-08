@@ -1,106 +1,301 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MiniBooking.Data;
 using MiniBooking.Models;
 
 namespace MiniBooking.Services;
 
-public record BookDto(string CustomerName, string Phone, string? Vin, string? Plate, string? ServiceType, DateTime PreferredAt, string? DealerCode, string? Note, string? BayCode = null, string? AdvisorName = null, int? EstimatedMinutes = null, decimal? EstimatedCost = null);
+public record BookDto(
+    string CustomerName,
+    string Phone,
+    string? Vin,
+    string? Plate,
+    string? ServiceType,
+    DateTime PreferredAt,
+    string? DealerCode,
+    string? Note,
+    string? BayCode = null,
+    string? AdvisorName = null,
+    int? EstimatedMinutes = null,
+    decimal? EstimatedCost = null,
+    string? ServiceCode = null,
+    int? OdometerAtBooking = null,
+    string? ChannelCode = null,
+    bool IsWalkIn = false,
+    bool ConsentAccepted = true,
+    long? CareReminderId = null);
+
 public record ConfirmDto(string? Engineer, string? BayCode = null, string? AdvisorName = null);
-public record CheckInDto(string? RoNo, string? BayCode = null);
-public record CreateReminderDto(string CustomerName, string Phone, string? Vin, string? Plate, string? CareType, DateTime DueDate, string? Note);
-public record ContactDto(string? Note);
-public record ConvertDto(DateTime PreferredAt, string? ServiceType, string? DealerCode);
-public record AddEngineerDto(string Code, string Name, string? Skill, string? DealerCode);
-public record AddBayDto(string Code, string Name, string? BayType, string? DealerCode, int? CapacityPerSlot = 1);
+public record CheckInDto(string? RoNo, string? BayCode = null, string? AdvisorName = null);
+public record AssignBayTechDto(string BayCode, string Engineer, string? AdvisorName = null);
+public record QcDto(bool Passed = true, string? QcPassedBy = null, string? Note = null);
+public record DoneDto(decimal? ActualCost = null, int? ActualMinutes = null, int? Odometer = null);
+public record RescheduleDto(DateTime NewPreferredAt, string? BayCode = null, string? Engineer = null, string? ReasonCode = null, string? Reason = null);
+public record ReopenDto(string Reason, string? Actor = null);
+
+public record CreateReminderDto(string CustomerName, string Phone, string? Vin, string? Plate, string? CareType, DateTime DueDate, string? Note, string? DealerCode = null, int? IntervalKm = null, string? RuleCode = null);
+public record ContactDto(string? Note, string? Channel = "Call", string? Outcome = "Nghe máy - Hẹn ngày", DateTime? PromisedDate = null, string? ContactedBy = null);
+public record CloseReminderDto(string ReasonCode, string? Note = null);
+public record ConvertDto(DateTime PreferredAt, string? ServiceType, string? DealerCode, string? ServiceCode = null, string? BayCode = null, string? Engineer = null);
+
+public record AddEngineerDto(
+    string Code, string Name, string? Skill, string? DealerCode,
+    string? Phone = null, string? Email = null, string? TeamCode = null,
+    string? SkillLevel = null, string? SkillTags = null, string? CertificationNo = null,
+    decimal? EfficiencyRate = null, int? DailyStdMinutes = null, string? DefaultBayCode = null, bool Active = true);
+
+public record AddBayDto(
+    string Code, string Name, string? BayType, string? DealerCode,
+    int? CapacityPerSlot = 1, string? BayGroup = null, string? SupportedServiceCodes = null,
+    decimal? LiftCapacityTon = null, bool EvHighVoltageReady = false, string? MaintenanceStatus = null,
+    int? SortOrder = null, bool Active = true);
+
+public record CreateWaitlistDto(string CustomerName, string Phone, string? Plate, string? Vin, string? DealerCode, string? ServiceCode, string? ServiceType, DateTime DesiredDate, string? DesiredTimeRange, int Priority = 2, string? Note = null);
+public record PromoteWaitlistDto(DateTime PreferredAt, string? BayCode, string? Engineer, string? AdvisorName = null);
 
 public interface IBookingService
 {
-    Task<object> BookAsync(BookDto dto);        // công khai (khách)
-    Task<object?> StatusAsync(string code);     // công khai
-    Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null);
+    Task<object> BookAsync(BookDto dto);
+    Task<object?> StatusAsync(string code, string? phoneLast4 = null);
+    Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null, int page = 1, int pageSize = 25);
     Task<object?> DetailAsync(string code);
     Task<object?> ConfirmAsync(string code, ConfirmDto dto);
     Task<object?> CheckInAsync(string code, CheckInDto dto);
-    Task<object?> DoneAsync(string code);
-    Task<object?> CancelAsync(string code, bool noShow, string? reason = null);
+    Task<object?> AssignBayAndTechAsync(string code, AssignBayTechDto dto);
+    Task<object?> StartServiceAsync(string code);
+    Task<object?> QualityCheckAsync(string code, QcDto dto);
+    Task<object?> ReadyForPickupAsync(string code);
+    Task<object?> DoneAsync(string code, DoneDto? dto = null);
+    Task<object?> CancelAsync(string code, bool noShow, string? reason = null, string? reasonCode = null, string? faultAttribution = null);
+    Task<object?> RescheduleAsync(string code, RescheduleDto dto);
+    Task<object?> ReopenAsync(string code, ReopenDto dto);
     Task<object> CalendarAsync(string date, string? dealer);
-    Task<object> SlotsAsync(string date, string? dealer);
+    Task<object> DispatchBoardAsync(string date, string? dealer);
+    Task<object> SlotsAsync(string date, string? dealer, string? serviceCode = null);
     Task<object> StatsAsync();
+
     Task<object> CreateReminderAsync(CreateReminderDto dto);
-    Task<object> ListRemindersAsync(string? status, string? careType, string? dueBefore);
-    Task<object?> ContactReminderAsync(long id, string? note);
+    Task<object> ListRemindersAsync(string? status, string? careType, string? dueBefore, string? q = null, int page = 1, int pageSize = 25);
+    Task<object?> ContactReminderAsync(long id, string? note, string? channel = null, string? outcome = null, DateTime? promisedDate = null, string? contactedBy = null);
+    Task<object?> CloseReminderAsync(long id, CloseReminderDto dto);
     Task<object?> ConvertReminderAsync(long id, ConvertDto dto);
+    Task<object> GetReminderLogsAsync(long id);
     Task<object> CareStatsAsync();
+
     Task<object> AddEngineerAsync(AddEngineerDto dto);
-    Task<object> ListEngineersAsync(string? dealer);
+    Task<bool> DeleteEngineerAsync(string code);
+    Task<object> ListEngineersAsync(string? dealer, string? q = null, int page = 1, int pageSize = 25);
     Task<object> EngineerWorkloadAsync(string date, string? dealer);
+
     Task<object> AddBayAsync(AddBayDto dto);
-    Task<object> ListBaysAsync(string? dealer);
+    Task<bool> DeleteBayAsync(string code);
+    Task<object> ListBaysAsync(string? dealer, string? q = null, int page = 1, int pageSize = 25);
+
+    Task<object> ListWaitlistAsync(string? dealer, string? status, int page = 1, int pageSize = 25);
+    Task<object> CreateWaitlistAsync(CreateWaitlistDto dto);
+    Task<object?> PromoteWaitlistAsync(long id, PromoteWaitlistDto dto);
+    Task<bool> CancelWaitlistAsync(long id);
+    Task<object> ListAuditLogsAsync(string? entityCode = null, int page = 1, int pageSize = 25);
 }
 
 public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBookingService
 {
     private Guid Org => tenant.OrgId;
-    private static readonly (ApptStatus, string)[] Steps = {
-        (ApptStatus.Requested, "Chờ xác nhận"),
-        (ApptStatus.Confirmed, "Đã xác nhận"),
-        (ApptStatus.CheckedIn, "Đã tiếp nhận"),
-        (ApptStatus.Done, "Hoàn tất"),
-        (ApptStatus.Cancelled, "Đã hủy"),
-        (ApptStatus.NoShow, "Không đến")
-    };
-    private static string Text(ApptStatus s) => Steps.First(x => x.Item1 == s).Item2;
 
-    private async Task ValidateBayCapacityAsync(string? bayCode, DateTime preferredAt, string? excludeCode = null)
+    private static string Text(ApptStatus s) => ExportService.StatusLabel(s);
+
+    private static DateTime PlannedEnd(Appointment a) =>
+        a.PlannedEndAt ?? a.PreferredAt.AddMinutes(Math.Max(15, a.EstimatedMinutes) + Math.Max(0, a.BufferMinutes));
+
+    private static bool IntervalsOverlap(DateTime aStart, DateTime aEnd, DateTime bStart, DateTime bEnd) =>
+        aStart < bEnd && bStart < aEnd;
+
+    private async Task ValidateBayAndEngineerOverlapAsync(
+        string? bayCode,
+        string? engineerNameOrCode,
+        DateTime start,
+        int estimatedMinutes,
+        int bufferMinutes,
+        string dealerCode,
+        string? excludeCode = null)
     {
-        if (string.IsNullOrWhiteSpace(bayCode)) return;
-        var code = bayCode.Trim().ToUpperInvariant();
-        var bay = await db.ServiceBays.FirstOrDefaultAsync(b => b.OrgId == Org && b.Code == code && b.Active);
-        if (bay is null) throw new InvalidOperationException($"Không tìm thấy khoang dịch vụ '{code}' hoặc khoang đang khóa.");
-        var slotStart = new DateTime(preferredAt.Year, preferredAt.Month, preferredAt.Day, preferredAt.Hour, 0, 0);
-        var slotEnd = slotStart.AddHours(1);
-        var activeCount = await db.Appointments.CountAsync(a =>
-            a.OrgId == Org && a.BayCode == code && a.Code != excludeCode
-            && a.PreferredAt >= slotStart && a.PreferredAt < slotEnd
-            && (a.Status == ApptStatus.Confirmed || a.Status == ApptStatus.CheckedIn));
-        if (activeCount >= Math.Max(1, bay.CapacityPerSlot))
-            throw new InvalidOperationException($"Khoang {code} đã kín lịch khung {slotStart:HH:mm} ({activeCount}/{bay.CapacityPerSlot} xe).");
+        var end = start.AddMinutes(Math.Max(15, estimatedMinutes) + Math.Max(0, bufferMinutes));
+        var dayStart = start.Date.AddDays(-1);
+        var dayEnd = start.Date.AddDays(2);
+
+        if (!string.IsNullOrWhiteSpace(bayCode))
+        {
+            var code = bayCode.Trim().ToUpperInvariant();
+            var bay = await db.ServiceBays.FirstOrDefaultAsync(b => b.OrgId == Org && b.Code == code && b.Active);
+            if (bay is null)
+                throw new InvalidOperationException($"Không tìm thấy khoang dịch vụ '{code}' hoặc khoang đang khóa.");
+            if (!string.Equals(bay.MaintenanceStatus, "Ready", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Khoang {code} đang ở trạng thái '{bay.MaintenanceStatus}', không thể tiếp nhận xe.");
+
+            // Check CalendarBlock
+            var blocks = await db.CalendarBlocks.AsNoTracking()
+                .Where(blk => blk.OrgId == Org && blk.Active && blk.DealerCode == dealerCode
+                              && blk.StartDateTime < end && blk.EndDateTime > start
+                              && (blk.BlockScope == "Toàn xưởng" || blk.BayCode == code))
+                .ToListAsync();
+            if (blocks.Count > 0)
+                throw new InvalidOperationException($"Khoang {code} bị chặn lịch ({blocks[0].BlockType}: {blocks[0].Reason}).");
+
+            var candidates = await db.Appointments.AsNoTracking()
+                .Where(a => a.OrgId == Org && a.BayCode == code && a.Code != excludeCode
+                            && a.PreferredAt >= dayStart && a.PreferredAt < dayEnd
+                            && (a.Status == ApptStatus.Confirmed
+                                || a.Status == ApptStatus.CheckedIn
+                                || a.Status == ApptStatus.AssignedBayAndTech
+                                || a.Status == ApptStatus.InService
+                                || a.Status == ApptStatus.QualityCheck
+                                || a.Status == ApptStatus.ReadyForPickup
+                                || (a.Status == ApptStatus.Requested && a.BayCode != null)))
+                .ToListAsync();
+
+            var overlapping = candidates.Where(a => IntervalsOverlap(start, end, a.PreferredAt, PlannedEnd(a))).ToList();
+            if (overlapping.Count >= Math.Max(1, bay.CapacityPerSlot))
+            {
+                var first = overlapping[0];
+                throw new InvalidOperationException(
+                    $"Khoang {code} đã kín lịch khung {start:HH:mm}–{end:HH:mm} ({overlapping.Count}/{bay.CapacityPerSlot} xe · trùng {first.Code} {first.PreferredAt:HH:mm}–{PlannedEnd(first):HH:mm}).");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(engineerNameOrCode))
+        {
+            var engKey = engineerNameOrCode.Trim();
+            var eng = await db.Engineers.AsNoTracking()
+                .FirstOrDefaultAsync(e => e.OrgId == Org && (e.Name == engKey || e.Code == engKey));
+            var resolvedName = eng?.Name ?? engKey;
+            var resolvedCode = eng?.Code ?? engKey;
+
+            var engCandidates = await db.Appointments.AsNoTracking()
+                .Where(a => a.OrgId == Org && a.Code != excludeCode
+                            && a.PreferredAt >= dayStart && a.PreferredAt < dayEnd
+                            && (a.Engineer == resolvedName || a.Engineer == resolvedCode)
+                            && (a.Status == ApptStatus.Confirmed
+                                || a.Status == ApptStatus.CheckedIn
+                                || a.Status == ApptStatus.AssignedBayAndTech
+                                || a.Status == ApptStatus.InService
+                                || a.Status == ApptStatus.QualityCheck))
+                .ToListAsync();
+
+            var engConflict = engCandidates.FirstOrDefault(a => IntervalsOverlap(start, end, a.PreferredAt, PlannedEnd(a)));
+            if (engConflict != null)
+            {
+                throw new InvalidOperationException(
+                    $"Kỹ thuật viên {resolvedName} đang bận lịch {engConflict.Code} ({engConflict.PreferredAt:HH:mm}–{PlannedEnd(engConflict):HH:mm}).");
+            }
+        }
+    }
+
+    private void AddAudit(string entityCode, string action, string? fromStatus, string? toStatus, string? actor, string? reason, string? detail)
+    {
+        db.BookingAuditLogs.Add(new BookingAuditLog
+        {
+            OrgId = Org,
+            EntityType = "Appointment",
+            EntityCode = entityCode,
+            Action = action,
+            FromStatus = fromStatus,
+            ToStatus = toStatus,
+            Actor = actor ?? "Điều phối Xưởng",
+            Reason = reason,
+            Detail = detail,
+            CreatedAt = DateTime.Now
+        });
     }
 
     public async Task<object> BookAsync(BookDto dto)
     {
+        var dealer = string.IsNullOrWhiteSpace(dto.DealerCode) ? "VN001" : dto.DealerCode.Trim().ToUpperInvariant();
+        ServiceCatalog? catalog = null;
+        if (!string.IsNullOrWhiteSpace(dto.ServiceCode))
+            catalog = await db.ServiceCatalogs.AsNoTracking().FirstOrDefaultAsync(s => s.OrgId == Org && s.ServiceCode == dto.ServiceCode.Trim());
+
+        var estMin = dto.EstimatedMinutes is > 0 ? dto.EstimatedMinutes.Value : catalog?.StdDurationMinutes ?? 60;
+        var bufMin = catalog?.BufferMinutes ?? 15;
+        var estCost = dto.EstimatedCost ?? catalog?.EstimatedTotalCost ?? 0m;
+        var serviceName = !string.IsNullOrWhiteSpace(dto.ServiceType) ? dto.ServiceType.Trim() : catalog?.Name ?? "Bảo dưỡng";
+
         if (!string.IsNullOrWhiteSpace(dto.BayCode))
-            await ValidateBayCapacityAsync(dto.BayCode, dto.PreferredAt);
+            await ValidateBayAndEngineerOverlapAsync(dto.BayCode, null, dto.PreferredAt, estMin, bufMin, dealer);
+
         var code = "AP" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(10, 99);
         var a = new Appointment
         {
-            OrgId = Org, Code = code, CustomerName = dto.CustomerName.Trim(), Phone = dto.Phone.Trim(),
-            Vin = dto.Vin?.Trim().ToUpperInvariant(), Plate = dto.Plate?.Trim().ToUpperInvariant(),
-            ServiceType = string.IsNullOrWhiteSpace(dto.ServiceType) ? "Bảo dưỡng" : dto.ServiceType!.Trim(),
-            PreferredAt = dto.PreferredAt, DealerCode = dto.DealerCode?.Trim() ?? "VN001",
+            OrgId = Org,
+            Code = code,
+            CustomerName = dto.CustomerName.Trim(),
+            Phone = dto.Phone.Trim(),
+            Vin = dto.Vin?.Trim().ToUpperInvariant(),
+            Plate = dto.Plate?.Trim().ToUpperInvariant(),
+            ServiceCode = catalog?.ServiceCode ?? dto.ServiceCode?.Trim(),
+            ServiceType = serviceName,
+            PreferredAt = dto.PreferredAt,
+            PlannedEndAt = dto.PreferredAt.AddMinutes(estMin + bufMin),
+            DealerCode = dealer,
             BayCode = dto.BayCode?.Trim().ToUpperInvariant(),
             AdvisorName = dto.AdvisorName?.Trim(),
-            EstimatedMinutes = dto.EstimatedMinutes is > 0 ? dto.EstimatedMinutes.Value : 60,
-            EstimatedCost = dto.EstimatedCost ?? 0,
+            EstimatedMinutes = estMin,
+            BufferMinutes = bufMin,
+            EstimatedCost = estCost,
+            OdometerAtBooking = dto.OdometerAtBooking,
+            ChannelCode = string.IsNullOrWhiteSpace(dto.ChannelCode) ? (dto.IsWalkIn ? "WalkIn" : "Portal") : dto.ChannelCode.Trim(),
+            IsWalkIn = dto.IsWalkIn,
+            ConsentAccepted = dto.ConsentAccepted,
+            ConsentAcceptedAt = dto.ConsentAccepted ? DateTime.Now : null,
+            CareReminderId = dto.CareReminderId,
+            DepositAmount = catalog is { DepositRequired: true } ? catalog.DepositAmount : 0m,
+            DepositStatus = catalog is { DepositRequired: true } ? "Held" : "None",
+            PartsPreCheckStatus = catalog is { RequiresPartsPreCheck: true } ? "Ready" : "NotRequired",
             Note = dto.Note,
             Status = ApptStatus.Requested
         };
         db.Appointments.Add(a);
+        AddAudit(a.Code, "Book", null, a.Status.ToString(), a.AdvisorName ?? "Portal", null, $"Đặt lịch {a.ServiceType} lúc {a.PreferredAt:dd/MM/yyyy HH:mm}");
         await db.SaveChangesAsync();
-        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.PreferredAt, a.BayCode };
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.PreferredAt, plannedEndAt = a.PlannedEndAt, a.BayCode, a.EstimatedMinutes, a.EstimatedCost };
     }
 
-    public async Task<object?> StatusAsync(string code)
+    public async Task<object?> StatusAsync(string code, string? phoneLast4 = null)
     {
         code = code.Trim().ToUpperInvariant();
         var a = await db.Appointments.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Code == code);
         if (a is null) return null;
-        return new { a.Code, a.CustomerName, a.Plate, a.ServiceType, a.PreferredAt, status = a.Status.ToString(), statusText = Text(a.Status), a.Engineer, a.BayCode, a.AdvisorName, a.RoNo };
+
+        if (!string.IsNullOrWhiteSpace(phoneLast4) && !a.Phone.EndsWith(phoneLast4.Trim(), StringComparison.Ordinal))
+            return new { a.Code, verified = false, error = "4 số cuối điện thoại không khớp." };
+
+        var maskedPhone = a.Phone.Length >= 4 ? new string('*', Math.Max(0, a.Phone.Length - 4)) + a.Phone[^4..] : "****";
+        return new
+        {
+            a.Code,
+            a.CustomerName,
+            phoneMasked = maskedPhone,
+            a.Plate,
+            a.ServiceType,
+            a.PreferredAt,
+            plannedEndAt = PlannedEnd(a),
+            a.DealerCode,
+            status = a.Status.ToString(),
+            statusText = Text(a.Status),
+            a.Engineer,
+            a.BayCode,
+            a.AdvisorName,
+            a.RoNo,
+            a.EstimatedMinutes,
+            a.EstimatedCost
+        };
     }
 
-    public async Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null)
+    public async Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null, int page = 1, int pageSize = 25)
     {
-        var query = db.Appointments.Where(a => a.OrgId == Org);
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+
+        var query = db.Appointments.AsNoTracking().Where(a => a.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ApptStatus>(status, true, out var st)) query = query.Where(a => a.Status == st);
         if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(a => a.DealerCode == dealer.Trim());
         if (!string.IsNullOrWhiteSpace(date) && DateTime.TryParse(date, out var d)) query = query.Where(a => a.PreferredAt.Date == d.Date);
@@ -109,16 +304,27 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             var kw = $"%{q.Trim()}%";
             var isPg = db.Database.IsNpgsql();
             query = isPg
-                ? query.Where(a => EF.Functions.ILike(a.Code, kw) || EF.Functions.ILike(a.CustomerName, kw) || EF.Functions.ILike(a.Phone, kw) || (a.Plate != null && EF.Functions.ILike(a.Plate, kw)) || EF.Functions.ILike(a.ServiceType, kw))
-                : query.Where(a => EF.Functions.Like(a.Code, kw) || EF.Functions.Like(a.CustomerName, kw) || EF.Functions.Like(a.Phone, kw) || (a.Plate != null && EF.Functions.Like(a.Plate, kw)) || EF.Functions.Like(a.ServiceType, kw));
+                ? query.Where(a => EF.Functions.ILike(a.Code, kw) || EF.Functions.ILike(a.CustomerName, kw) || EF.Functions.ILike(a.Phone, kw) || (a.Plate != null && EF.Functions.ILike(a.Plate, kw)) || EF.Functions.ILike(a.ServiceType, kw) || (a.RoNo != null && EF.Functions.ILike(a.RoNo, kw)))
+                : query.Where(a => EF.Functions.Like(a.Code, kw) || EF.Functions.Like(a.CustomerName, kw) || EF.Functions.Like(a.Phone, kw) || (a.Plate != null && EF.Functions.Like(a.Plate, kw)) || EF.Functions.Like(a.ServiceType, kw) || (a.RoNo != null && EF.Functions.Like(a.RoNo, kw)));
         }
-        var items = await query.OrderByDescending(a => a.PreferredAt).Take(500).Select(a => new
-        {
-            a.Code, a.CustomerName, a.Phone, a.Vin, a.Plate, a.ServiceType, a.PreferredAt,
-            a.DealerCode, a.Engineer, a.BayCode, a.AdvisorName, a.EstimatedMinutes, a.EstimatedCost,
-            status = a.Status.ToString(), statusText = Text(a.Status), a.RoNo, a.Note, a.CreatedAt, a.ConfirmedAt, a.CheckedInAt, a.DoneAt
-        }).ToListAsync();
-        return new { count = items.Count, items };
+        var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        if (page > totalPages) page = totalPages;
+
+        var items = await query.OrderByDescending(a => a.PreferredAt)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(a => new
+            {
+                a.Id, a.Code, a.CustomerName, a.Phone, a.Vin, a.Plate, a.ServiceCode, a.ServiceType,
+                a.PreferredAt, plannedEndAt = a.PlannedEndAt ?? a.PreferredAt.AddMinutes(a.EstimatedMinutes + a.BufferMinutes),
+                a.DealerCode, a.Engineer, a.BayCode, a.AdvisorName, a.EstimatedMinutes, a.BufferMinutes, a.EstimatedCost,
+                a.ActualCost, a.ActualMinutes, a.OdometerAtBooking, a.ChannelCode, a.IsWalkIn,
+                a.DepositAmount, a.DepositStatus, a.PartsPreCheckStatus, a.RescheduleCount,
+                status = a.Status.ToString(), statusText = Text(a.Status),
+                a.RoNo, a.Note, a.CancelReason, a.ReasonCode, a.FaultAttribution,
+                a.CreatedAt, a.ConfirmedAt, a.CheckedInAt, a.AssignedAt, a.WorkStartedAt, a.QcPassedAt, a.ReadyAt, a.DoneAt
+            }).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
     private async Task<Appointment?> Get(string code)
@@ -131,29 +337,42 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
     {
         var a = await Get(code);
         if (a is null) return null;
+        var logs = await db.BookingAuditLogs.AsNoTracking()
+            .Where(l => l.OrgId == Org && l.EntityCode == a.Code)
+            .OrderByDescending(l => l.CreatedAt).Take(20).ToListAsync();
         return new
         {
-            a.Code, a.CustomerName, a.Phone, a.Vin, a.Plate, a.ServiceType, a.PreferredAt,
-            a.DealerCode, a.Engineer, a.BayCode, a.AdvisorName, a.EstimatedMinutes, a.EstimatedCost,
-            status = a.Status.ToString(), statusText = Text(a.Status), a.RoNo, a.Note, a.CancelReason,
-            a.CreatedAt, a.ConfirmedAt, a.CheckedInAt, a.DoneAt
+            a.Id, a.Code, a.CustomerName, a.Phone, a.Vin, a.Plate, a.ServiceCode, a.ServiceType, a.PreferredAt,
+            plannedEndAt = PlannedEnd(a), a.DealerCode, a.Engineer, a.BayCode, a.AdvisorName,
+            a.EstimatedMinutes, a.BufferMinutes, a.EstimatedCost, a.ActualCost, a.ActualMinutes,
+            a.OdometerAtBooking, a.ChannelCode, a.IsWalkIn, a.DepositAmount, a.DepositStatus,
+            a.PartsPreCheckStatus, a.RescheduleCount, a.RescheduledFromCode, a.RescheduledToCode,
+            status = a.Status.ToString(), statusText = Text(a.Status),
+            a.RoNo, a.Note, a.CancelReason, a.ReasonCode, a.FaultAttribution, a.QcPassedBy, a.ReworkCount,
+            a.CreatedAt, a.ConfirmedAt, a.ArrivedAt, a.CheckedInAt, a.AssignedAt, a.WorkStartedAt, a.QcPassedAt, a.ReadyAt, a.DoneAt,
+            auditLogs = logs
         };
     }
 
     public async Task<object?> ConfirmAsync(string code, ConfirmDto dto)
     {
         var a = await Get(code);
-        if (a is null || a.Status != ApptStatus.Requested) return null;
+        if (a is null || a.Status is not (ApptStatus.Requested or ApptStatus.Waitlisted)) return null;
         var bay = string.IsNullOrWhiteSpace(dto.BayCode) ? a.BayCode : dto.BayCode.Trim().ToUpperInvariant();
-        if (!string.IsNullOrWhiteSpace(bay))
-            await ValidateBayCapacityAsync(bay, a.PreferredAt, a.Code);
+        var eng = string.IsNullOrWhiteSpace(dto.Engineer) ? a.Engineer : dto.Engineer.Trim();
+
+        await ValidateBayAndEngineerOverlapAsync(bay, eng, a.PreferredAt, a.EstimatedMinutes, a.BufferMinutes, a.DealerCode, a.Code);
+
+        var prev = a.Status.ToString();
         a.Status = ApptStatus.Confirmed;
-        a.Engineer = string.IsNullOrWhiteSpace(dto.Engineer) ? a.Engineer : dto.Engineer.Trim();
+        a.Engineer = eng;
         a.BayCode = bay;
         if (!string.IsNullOrWhiteSpace(dto.AdvisorName)) a.AdvisorName = dto.AdvisorName.Trim();
         a.ConfirmedAt = DateTime.Now;
+        a.PlannedEndAt ??= PlannedEnd(a);
+        AddAudit(a.Code, "Confirm", prev, a.Status.ToString(), a.AdvisorName, null, $"Xác nhận SMS/ZNS · Khoang {bay ?? "—"} · KTV {eng ?? "—"}");
         await db.SaveChangesAsync();
-        return new { a.Code, status = a.Status.ToString(), a.Engineer, a.BayCode, a.AdvisorName, a.ConfirmedAt };
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.Engineer, a.BayCode, a.AdvisorName, a.ConfirmedAt };
     }
 
     public async Task<object?> CheckInAsync(string code, CheckInDto dto)
@@ -163,80 +382,422 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         if (!string.IsNullOrWhiteSpace(dto.BayCode))
         {
             var bay = dto.BayCode.Trim().ToUpperInvariant();
-            await ValidateBayCapacityAsync(bay, a.PreferredAt, a.Code);
+            await ValidateBayAndEngineerOverlapAsync(bay, a.Engineer, a.PreferredAt, a.EstimatedMinutes, a.BufferMinutes, a.DealerCode, a.Code);
             a.BayCode = bay;
         }
-        a.Status = ApptStatus.CheckedIn; a.CheckedInAt = DateTime.Now;
+        var prev = a.Status.ToString();
+        a.Status = ApptStatus.CheckedIn;
+        a.ArrivedAt ??= DateTime.Now;
+        a.CheckedInAt = DateTime.Now;
+        if (!string.IsNullOrWhiteSpace(dto.AdvisorName)) a.AdvisorName = dto.AdvisorName.Trim();
         a.RoNo = string.IsNullOrWhiteSpace(dto.RoNo) ? "RO" + DateTime.Now.ToString("yyMMddHHmmss") : dto.RoNo!.Trim();
+        AddAudit(a.Code, "CheckIn", prev, a.Status.ToString(), a.AdvisorName, null, $"Check-in mở lệnh {a.RoNo}");
         await db.SaveChangesAsync();
-        return new { a.Code, status = a.Status.ToString(), a.RoNo, a.BayCode, a.CheckedInAt };
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.RoNo, a.BayCode, a.CheckedInAt };
     }
 
-    public async Task<object?> DoneAsync(string code)
+    public async Task<object?> AssignBayAndTechAsync(string code, AssignBayTechDto dto)
     {
         var a = await Get(code);
-        if (a is null || a.Status != ApptStatus.CheckedIn) return null;
-        a.Status = ApptStatus.Done; a.DoneAt = DateTime.Now;
+        if (a is null || a.Status is not (ApptStatus.CheckedIn or ApptStatus.Confirmed or ApptStatus.AssignedBayAndTech)) return null;
+        var bay = dto.BayCode.Trim().ToUpperInvariant();
+        var eng = dto.Engineer.Trim();
+        await ValidateBayAndEngineerOverlapAsync(bay, eng, a.PreferredAt, a.EstimatedMinutes, a.BufferMinutes, a.DealerCode, a.Code);
+
+        var prev = a.Status.ToString();
+        a.BayCode = bay;
+        a.Engineer = eng;
+        if (!string.IsNullOrWhiteSpace(dto.AdvisorName)) a.AdvisorName = dto.AdvisorName.Trim();
+        a.AssignedAt = DateTime.Now;
+        a.Status = ApptStatus.AssignedBayAndTech;
+        AddAudit(a.Code, "AssignBayAndTech", prev, a.Status.ToString(), a.AdvisorName, null, $"Điều phối Khoang {bay} + KTV {eng}");
         await db.SaveChangesAsync();
-        return new { a.Code, status = a.Status.ToString(), a.DoneAt };
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.BayCode, a.Engineer, a.AssignedAt };
     }
 
-    public async Task<object?> CancelAsync(string code, bool noShow, string? reason = null)
+    public async Task<object?> StartServiceAsync(string code)
     {
         var a = await Get(code);
-        if (a is null || a.Status is ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.NoShow) return null;
+        if (a is null || a.Status is not (ApptStatus.AssignedBayAndTech or ApptStatus.CheckedIn)) return null;
+        var prev = a.Status.ToString();
+        a.Status = ApptStatus.InService;
+        a.WorkStartedAt ??= DateTime.Now;
+        AddAudit(a.Code, "StartService", prev, a.Status.ToString(), a.Engineer ?? "KTV", null, $"Xe vào cầu nâng {a.BayCode}");
+        await db.SaveChangesAsync();
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.WorkStartedAt };
+    }
+
+    public async Task<object?> QualityCheckAsync(string code, QcDto dto)
+    {
+        var a = await Get(code);
+        if (a is null || a.Status is not (ApptStatus.InService or ApptStatus.QualityCheck)) return null;
+        var prev = a.Status.ToString();
+        if (dto.Passed)
+        {
+            a.Status = ApptStatus.QualityCheck;
+            a.QcPassedAt = DateTime.Now;
+            a.QcPassedBy = dto.QcPassedBy ?? "Tổ trưởng QC";
+            AddAudit(a.Code, "QualityCheck", prev, a.Status.ToString(), a.QcPassedBy, null, dto.Note ?? "Đang kiểm tra chất lượng QC");
+        }
+        else
+        {
+            a.Status = ApptStatus.InService;
+            a.ReworkCount += 1;
+            AddAudit(a.Code, "QcReturn", prev, a.Status.ToString(), dto.QcPassedBy ?? "Tổ trưởng QC", "QC_FAIL", dto.Note ?? "Trả lại KTV xử lý bổ sung");
+        }
+        await db.SaveChangesAsync();
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.QcPassedAt, a.ReworkCount };
+    }
+
+    public async Task<object?> ReadyForPickupAsync(string code)
+    {
+        var a = await Get(code);
+        if (a is null || a.Status is not (ApptStatus.QualityCheck or ApptStatus.InService or ApptStatus.CheckedIn)) return null;
+        var prev = a.Status.ToString();
+        a.Status = ApptStatus.ReadyForPickup;
+        a.QcPassedAt ??= DateTime.Now;
+        a.ReadyAt = DateTime.Now;
+        AddAudit(a.Code, "ReadyForPickup", prev, a.Status.ToString(), a.AdvisorName ?? "CVDV", null, "Xe đạt QC, sẵn sàng bàn giao");
+        await db.SaveChangesAsync();
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.ReadyAt };
+    }
+
+    public async Task<object?> DoneAsync(string code, DoneDto? dto = null)
+    {
+        var a = await Get(code);
+        if (a is null || a.Status is not (ApptStatus.CheckedIn or ApptStatus.AssignedBayAndTech or ApptStatus.InService or ApptStatus.QualityCheck or ApptStatus.ReadyForPickup))
+            return null;
+
+        var prev = a.Status.ToString();
+        a.Status = ApptStatus.Done;
+        a.DoneAt = DateTime.Now;
+        a.QcPassedAt ??= a.DoneAt;
+        a.ReadyAt ??= a.DoneAt;
+        a.ActualCost = dto?.ActualCost ?? (a.ActualCost ?? a.EstimatedCost);
+        a.ActualMinutes = dto?.ActualMinutes ?? (a.ActualMinutes ?? (a.WorkStartedAt.HasValue ? Math.Max(15, (int)(a.DoneAt.Value - a.WorkStartedAt.Value).TotalMinutes) : a.EstimatedMinutes));
+        if (a.DepositStatus == "Held") a.DepositStatus = "Applied";
+        if (dto?.Odometer is > 0) a.OdometerAtBooking = dto.Odometer;
+
+        // Auto-generate next periodic maintenance CareReminder (5k/10k/20k km rule) + CSAT 72h
+        var nextKm = (a.OdometerAtBooking ?? 10000) + 5000;
+        var ruleCode = nextKm % 40000 == 0 ? "CARE-40K" : nextKm % 20000 == 0 ? "CARE-20K" : nextKm % 10000 == 0 ? "CARE-10K" : "CARE-5K";
+        bool hasNextMaint = await db.CareReminders.AnyAsync(r => r.OrgId == Org && r.SourceBookingCode == a.Code && r.CareType == "Maintenance");
+        if (!hasNextMaint)
+        {
+            db.CareReminders.Add(new CareReminder
+            {
+                OrgId = Org,
+                CustomerName = a.CustomerName,
+                Phone = a.Phone,
+                Vin = a.Vin,
+                Plate = a.Plate,
+                CareType = "Maintenance",
+                RuleCode = ruleCode,
+                SourceBookingCode = a.Code,
+                IntervalKm = 5000,
+                OdometerAtService = nextKm,
+                DueDate = DateTime.Today.AddDays(180),
+                Status = "Scheduled",
+                DealerCode = a.DealerCode,
+                Note = $"Tự động sinh từ {a.Code} · Mốc kỳ tới ~{nextKm:N0} km"
+            });
+            db.CareReminders.Add(new CareReminder
+            {
+                OrgId = Org,
+                CustomerName = a.CustomerName,
+                Phone = a.Phone,
+                Vin = a.Vin,
+                Plate = a.Plate,
+                CareType = "CSAT72h",
+                RuleCode = "CARE-CSAT72",
+                SourceBookingCode = a.Code,
+                DueDate = DateTime.Today.AddDays(3),
+                Status = "Pending",
+                DealerCode = a.DealerCode,
+                Note = $"Khảo sát hài lòng 72h sau dịch vụ {a.Code} ({a.ServiceType})"
+            });
+        }
+
+        AddAudit(a.Code, "Complete", prev, a.Status.ToString(), a.AdvisorName ?? "CVDV", null, $"Hoàn tất bàn giao · Thực thu {a.ActualCost:N0} đ");
+        await db.SaveChangesAsync();
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.DoneAt, a.ActualCost, a.ActualMinutes };
+    }
+
+    public async Task<object?> CancelAsync(string code, bool noShow, string? reason = null, string? reasonCode = null, string? faultAttribution = null)
+    {
+        var a = await Get(code);
+        if (a is null || a.Status is ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.NoShow or ApptStatus.Rescheduled) return null;
+
+        var prev = a.Status.ToString();
         a.Status = noShow ? ApptStatus.NoShow : ApptStatus.Cancelled;
         if (!string.IsNullOrWhiteSpace(reason)) a.CancelReason = reason.Trim();
+        a.ReasonCode = reasonCode ?? (noShow ? "NOSHOW-TIMEOUT" : "CAN-CUST-BUSY");
+        a.FaultAttribution = faultAttribution ?? "Khách hàng";
+        if (a.DepositStatus == "Held")
+            a.DepositStatus = noShow ? "Forfeited" : "Refunded";
+
+        // Update CustomerVehicle NoShow / Cancel count
+        var cv = await db.CustomerVehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Phone == a.Phone);
+        if (cv != null)
+        {
+            if (noShow) cv.NoShowCount += 1;
+            else cv.CancelCount += 1;
+        }
+
+        // Check waitlist candidates for Auto-Backfill
+        var waitlistCandidates = await db.WaitlistEntries
+            .Where(w => w.OrgId == Org && w.Status == "Waiting" && w.DealerCode == a.DealerCode && w.DesiredDate.Date == a.PreferredAt.Date)
+            .OrderBy(w => w.Priority).Take(3).ToListAsync();
+        foreach (var w in waitlistCandidates)
+        {
+            w.Status = "Offered";
+            w.OfferedAt = DateTime.Now;
+        }
+
+        AddAudit(a.Code, noShow ? "NoShow" : "Cancel", prev, a.Status.ToString(), "Điều phối", a.ReasonCode, a.CancelReason ?? "Hủy lịch hẹn");
         await db.SaveChangesAsync();
-        return new { a.Code, status = a.Status.ToString(), a.CancelReason };
+        return new
+        {
+            a.Code, status = a.Status.ToString(), statusText = Text(a.Status),
+            a.CancelReason, a.ReasonCode,
+            backfillOffered = waitlistCandidates.Select(w => new { w.Code, w.CustomerName, w.Phone }).ToList()
+        };
+    }
+
+    public async Task<object?> RescheduleAsync(string code, RescheduleDto dto)
+    {
+        var a = await Get(code);
+        if (a is null || a.Status is ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.NoShow or ApptStatus.Rescheduled) return null;
+        if (a.RescheduleCount >= 2)
+            throw new InvalidOperationException($"Lịch {a.Code} đã dời {a.RescheduleCount}/2 lần (đạt giới hạn tối đa).");
+
+        var newBay = string.IsNullOrWhiteSpace(dto.BayCode) ? a.BayCode : dto.BayCode.Trim().ToUpperInvariant();
+        var newEng = string.IsNullOrWhiteSpace(dto.Engineer) ? a.Engineer : dto.Engineer.Trim();
+
+        await ValidateBayAndEngineerOverlapAsync(newBay, newEng, dto.NewPreferredAt, a.EstimatedMinutes, a.BufferMinutes, a.DealerCode, a.Code);
+
+        var prevTime = a.PreferredAt;
+        var prevStatus = a.Status.ToString();
+        a.PreferredAt = dto.NewPreferredAt;
+        a.PlannedEndAt = dto.NewPreferredAt.AddMinutes(a.EstimatedMinutes + a.BufferMinutes);
+        a.BayCode = newBay;
+        a.Engineer = newEng;
+        a.RescheduleCount += 1;
+        a.ReasonCode = dto.ReasonCode ?? "RESCH-CUST-REQ";
+        a.Status = string.IsNullOrWhiteSpace(newBay) ? ApptStatus.Requested : ApptStatus.Confirmed;
+        if (a.Status == ApptStatus.Confirmed) a.ConfirmedAt ??= DateTime.Now;
+        a.Note = string.IsNullOrWhiteSpace(dto.Reason) ? a.Note : $"{a.Note} [Dời lịch: {dto.Reason}]".Trim();
+
+        AddAudit(a.Code, "Reschedule", prevStatus, a.Status.ToString(), "CVDV", a.ReasonCode, $"Dời từ {prevTime:dd/MM HH:mm} -> {dto.NewPreferredAt:dd/MM HH:mm}");
+        await db.SaveChangesAsync();
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status), a.PreferredAt, plannedEndAt = a.PlannedEndAt, a.BayCode, a.Engineer, a.RescheduleCount };
+    }
+
+    public async Task<object?> ReopenAsync(string code, ReopenDto dto)
+    {
+        var a = await Get(code);
+        if (a is null) return null;
+        if (string.IsNullOrWhiteSpace(dto.Reason))
+            throw new InvalidOperationException("Bắt buộc nhập lý do mở lại lịch hẹn.");
+
+        var prev = a.Status.ToString();
+        a.Status = ApptStatus.Confirmed;
+        a.ConfirmedAt ??= DateTime.Now;
+        AddAudit(a.Code, "ManagerReopen", prev, a.Status.ToString(), dto.Actor ?? "Quản đốc Xưởng", "OVERRIDE", dto.Reason);
+        await db.SaveChangesAsync();
+        return new { a.Code, status = a.Status.ToString(), statusText = Text(a.Status) };
     }
 
     public async Task<object> CalendarAsync(string date, string? dealer)
     {
         if (!DateTime.TryParse(date, out var d)) d = DateTime.Today;
-        var q = db.Appointments.Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date);
+        var q = db.Appointments.AsNoTracking().Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date);
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(a => a.DealerCode == dealer);
         var slots = await q.OrderBy(a => a.PreferredAt).Select(a => new
         {
-            time = a.PreferredAt, a.Code, a.CustomerName, a.Plate, a.ServiceType, a.Engineer, a.BayCode, a.AdvisorName, status = a.Status.ToString()
+            time = a.PreferredAt, plannedEndAt = a.PlannedEndAt ?? a.PreferredAt.AddMinutes(a.EstimatedMinutes + a.BufferMinutes),
+            a.Code, a.CustomerName, a.Plate, a.ServiceType, a.Engineer, a.BayCode, a.AdvisorName,
+            a.EstimatedMinutes, status = a.Status.ToString(), statusText = Text(a.Status)
         }).ToListAsync();
         return new { date = d.ToString("yyyy-MM-dd"), count = slots.Count, slots };
     }
 
-    public async Task<object> SlotsAsync(string date, string? dealer)
+    public async Task<object> DispatchBoardAsync(string date, string? dealer)
     {
         if (!DateTime.TryParse(date, out var d)) d = DateTime.Today;
-        var bays = db.ServiceBays.Where(b => b.OrgId == Org && b.Active);
-        if (!string.IsNullOrWhiteSpace(dealer)) bays = bays.Where(b => b.DealerCode == dealer);
-        var totalCap = Math.Max(1, await bays.SumAsync(b => (int?)b.CapacityPerSlot) ?? 4);
-        var appts = await db.Appointments.Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date
-            && a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow).ToListAsync();
+        var dealerCode = string.IsNullOrWhiteSpace(dealer) ? null : dealer.Trim();
+
+        var bayQuery = db.ServiceBays.AsNoTracking().Where(b => b.OrgId == Org && b.Active);
+        if (dealerCode != null) bayQuery = bayQuery.Where(b => b.DealerCode == dealerCode);
+        var bays = await bayQuery.OrderBy(b => b.SortOrder).ThenBy(b => b.Code).ToListAsync();
+
+        var engQuery = db.Engineers.AsNoTracking().Where(e => e.OrgId == Org && e.Active);
+        if (dealerCode != null) engQuery = engQuery.Where(e => e.DealerCode == dealerCode);
+        var engineers = await engQuery.OrderBy(e => e.Code).ToListAsync();
+
+        var shifts = await db.TechnicianShifts.AsNoTracking()
+            .Where(s => s.OrgId == Org && s.WorkDate.Date == d.Date && (dealerCode == null || s.DealerCode == dealerCode))
+            .ToListAsync();
+
+        var blocks = await db.CalendarBlocks.AsNoTracking()
+            .Where(blk => blk.OrgId == Org && blk.Active && blk.StartDateTime < d.Date.AddDays(1) && blk.EndDateTime > d.Date
+                          && (dealerCode == null || blk.DealerCode == dealerCode))
+            .ToListAsync();
+
+        var appts = await db.Appointments.AsNoTracking()
+            .Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date && (dealerCode == null || a.DealerCode == dealerCode)
+                        && a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow && a.Status != ApptStatus.Rescheduled)
+            .OrderBy(a => a.PreferredAt)
+            .ToListAsync();
+
+        var hours = Enumerable.Range(8, 10).ToArray(); // 08:00..17:00
+        const int workMinutesPerDay = 540; // 08:00-17:00
+
+        var bayRows = bays.Select(b =>
+        {
+            var bayAppts = appts.Where(a => a.BayCode == b.Code).ToList();
+            int bookedMin = bayAppts.Sum(a => a.EstimatedMinutes);
+            int capMin = Math.Max(1, b.CapacityPerSlot) * workMinutesPerDay;
+            double utilPct = Math.Min(100, Math.Round(bookedMin * 100.0 / capMin, 1));
+            return new
+            {
+                b.Code, b.Name, b.BayType, b.BayGroup, b.DealerCode, b.CapacityPerSlot,
+                b.MaintenanceStatus, b.EvHighVoltageReady,
+                bookedCount = bayAppts.Count,
+                bookedMinutes = bookedMin,
+                utilizationPct = utilPct,
+                appointments = bayAppts.Select(a => new
+                {
+                    a.Code, a.CustomerName, a.Phone, a.Plate, a.ServiceType, a.Engineer, a.BayCode, a.AdvisorName,
+                    a.PreferredAt, plannedEndAt = PlannedEnd(a), a.EstimatedMinutes, a.RoNo,
+                    status = a.Status.ToString(), statusText = Text(a.Status)
+                })
+            };
+        }).ToList();
+
+        var techRows = engineers.Select(e =>
+        {
+            var shift = shifts.FirstOrDefault(s => s.EngineerCode == e.Code);
+            var engAppts = appts.Where(a => a.Engineer == e.Name || a.Engineer == e.Code).ToList();
+            int assignedMin = engAppts.Sum(a => a.EstimatedMinutes);
+            int stdMin = Math.Max(60, e.DailyStdMinutes);
+            return new
+            {
+                e.Code, e.Name, e.Skill, e.SkillLevel, e.TeamCode, e.DefaultBayCode, e.EfficiencyRate,
+                dailyStdMinutes = stdMin,
+                assignedMinutes = assignedMin,
+                allocationPct = Math.Min(150, Math.Round(assignedMin * 100.0 / stdMin, 1)),
+                shiftStatus = shift?.ShiftStatus ?? "Working",
+                shiftTime = shift != null ? $"{shift.StartTime}-{shift.EndTime}" : "07:30-17:30",
+                jobs = engAppts.Count,
+                appointments = engAppts.Select(a => new
+                {
+                    a.Code, a.CustomerName, a.Plate, a.ServiceType, a.BayCode,
+                    a.PreferredAt, plannedEndAt = PlannedEnd(a), a.EstimatedMinutes,
+                    status = a.Status.ToString(), statusText = Text(a.Status)
+                })
+            };
+        }).ToList();
+
+        var unassigned = appts.Where(a => string.IsNullOrWhiteSpace(a.BayCode) || string.IsNullOrWhiteSpace(a.Engineer))
+            .Select(a => new
+            {
+                a.Code, a.CustomerName, a.Phone, a.Plate, a.ServiceType, a.PreferredAt, plannedEndAt = PlannedEnd(a),
+                a.BayCode, a.Engineer, a.EstimatedMinutes, status = a.Status.ToString(), statusText = Text(a.Status)
+            }).ToList();
+
+        var hourlyMatrix = hours.Select(h =>
+        {
+            var slotStart = d.Date.AddHours(h);
+            var slotEnd = slotStart.AddHours(1);
+            int totalCap = Math.Max(1, bays.Where(b => b.MaintenanceStatus == "Ready").Sum(b => b.CapacityPerSlot));
+            int occupied = appts.Count(a => IntervalsOverlap(slotStart, slotEnd, a.PreferredAt, PlannedEnd(a)));
+            return new
+            {
+                hour = $"{h:00}:00",
+                capacity = totalCap,
+                occupied,
+                available = Math.Max(0, totalCap - occupied),
+                utilizationPct = Math.Min(100, Math.Round(occupied * 100.0 / totalCap, 1))
+            };
+        }).ToList();
+
+        return new
+        {
+            date = d.ToString("yyyy-MM-dd"),
+            dealerCode = dealerCode ?? "ALL",
+            bays = bayRows,
+            engineers = techRows,
+            unassigned,
+            blocks,
+            hourlyMatrix
+        };
+    }
+
+    public async Task<object> SlotsAsync(string date, string? dealer, string? serviceCode = null)
+    {
+        if (!DateTime.TryParse(date, out var d)) d = DateTime.Today;
+        var baysQuery = db.ServiceBays.AsNoTracking().Where(b => b.OrgId == Org && b.Active && b.MaintenanceStatus == "Ready");
+        if (!string.IsNullOrWhiteSpace(dealer)) baysQuery = baysQuery.Where(b => b.DealerCode == dealer);
+
+        ServiceCatalog? svc = null;
+        if (!string.IsNullOrWhiteSpace(serviceCode))
+        {
+            svc = await db.ServiceCatalogs.AsNoTracking().FirstOrDefaultAsync(s => s.OrgId == Org && s.ServiceCode == serviceCode);
+            if (svc != null) baysQuery = baysQuery.Where(b => b.BayType == svc.RequiredBayType);
+        }
+
+        var bays = await baysQuery.ToListAsync();
+        var totalCap = Math.Max(1, bays.Sum(b => b.CapacityPerSlot));
+        int durMin = svc?.StdDurationMinutes ?? 60;
+        int bufMin = svc?.BufferMinutes ?? 15;
+
+        var appts = await db.Appointments.AsNoTracking()
+            .Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date
+                        && (string.IsNullOrWhiteSpace(dealer) || a.DealerCode == dealer)
+                        && a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow && a.Status != ApptStatus.Rescheduled)
+            .ToListAsync();
+
+        var bayCodeSet = bays.Select(b => b.Code).ToHashSet();
         var hours = Enumerable.Range(8, 10).Select(h =>
         {
-            var booked = appts.Count(a => a.PreferredAt.Hour == h);
+            var slotStart = d.Date.AddHours(h);
+            var slotEnd = slotStart.AddMinutes(durMin + bufMin);
+            var booked = appts.Count(a =>
+                (string.IsNullOrWhiteSpace(a.BayCode) || bayCodeSet.Contains(a.BayCode))
+                && IntervalsOverlap(slotStart, slotEnd, a.PreferredAt, PlannedEnd(a)));
             return new { hour = $"{h:00}:00", capacity = totalCap, booked, available = Math.Max(0, totalCap - booked) };
         }).ToList();
-        return new { date = d.ToString("yyyy-MM-dd"), totalCapacityPerSlot = totalCap, hours };
+
+        return new { date = d.ToString("yyyy-MM-dd"), serviceCode, requiredBayType = svc?.RequiredBayType, totalCapacityPerSlot = totalCap, hours };
     }
 
     public async Task<object> StatsAsync()
     {
-        var q = db.Appointments.Where(a => a.OrgId == Org);
+        var q = db.Appointments.AsNoTracking().Where(a => a.OrgId == Org);
         var byStatus = await q.GroupBy(a => a.Status).Select(g => new { s = g.Key, c = g.Count() }).ToListAsync();
         var byHour = (await q.Select(a => a.PreferredAt.Hour).ToListAsync())
             .GroupBy(h => h).OrderBy(g => g.Key)
             .Select(g => new { hour = $"{g.Key:00}:00", count = g.Count() }).ToList();
+        int CountOf(ApptStatus st) => byStatus.FirstOrDefault(x => x.s == st)?.c ?? 0;
+
         return new
         {
             total = await q.CountAsync(),
-            requested = byStatus.FirstOrDefault(x => x.s == ApptStatus.Requested)?.c ?? 0,
-            confirmed = byStatus.FirstOrDefault(x => x.s == ApptStatus.Confirmed)?.c ?? 0,
-            checkedIn = byStatus.FirstOrDefault(x => x.s == ApptStatus.CheckedIn)?.c ?? 0,
-            done = byStatus.FirstOrDefault(x => x.s == ApptStatus.Done)?.c ?? 0,
-            cancelled = byStatus.FirstOrDefault(x => x.s == ApptStatus.Cancelled)?.c ?? 0,
-            noShow = byStatus.FirstOrDefault(x => x.s == ApptStatus.NoShow)?.c ?? 0,
+            requested = CountOf(ApptStatus.Requested),
+            confirmed = CountOf(ApptStatus.Confirmed),
+            checkedIn = CountOf(ApptStatus.CheckedIn),
+            assigned = CountOf(ApptStatus.AssignedBayAndTech),
+            inService = CountOf(ApptStatus.InService),
+            qualityCheck = CountOf(ApptStatus.QualityCheck),
+            readyForPickup = CountOf(ApptStatus.ReadyForPickup),
+            done = CountOf(ApptStatus.Done),
+            cancelled = CountOf(ApptStatus.Cancelled),
+            noShow = CountOf(ApptStatus.NoShow),
+            waitlisted = await db.WaitlistEntries.CountAsync(w => w.OrgId == Org && w.Status == "Waiting"),
             baysActive = await db.ServiceBays.CountAsync(b => b.OrgId == Org && b.Active),
             engineersActive = await db.Engineers.CountAsync(e => e.OrgId == Org && e.Active),
+            careDue = await db.CareReminders.CountAsync(r => r.OrgId == Org && (r.Status == "Pending" || r.Status == "Due")),
             byHour
         };
     }
@@ -252,9 +813,15 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             {
                 OrgId = Org, Code = code, Name = dto.Name.Trim(),
                 BayType = string.IsNullOrWhiteSpace(dto.BayType) ? "Bảo dưỡng nhanh" : dto.BayType.Trim(),
-                DealerCode = dto.DealerCode?.Trim() ?? "VN001",
+                BayGroup = string.IsNullOrWhiteSpace(dto.BayGroup) ? "SCC" : dto.BayGroup.Trim(),
+                DealerCode = string.IsNullOrWhiteSpace(dto.DealerCode) ? "VN001" : dto.DealerCode.Trim(),
+                SupportedServiceCodes = dto.SupportedServiceCodes,
+                LiftCapacityTon = dto.LiftCapacityTon ?? 4.0m,
+                EvHighVoltageReady = dto.EvHighVoltageReady,
                 CapacityPerSlot = Math.Max(1, dto.CapacityPerSlot ?? 1),
-                Active = true
+                MaintenanceStatus = string.IsNullOrWhiteSpace(dto.MaintenanceStatus) ? "Ready" : dto.MaintenanceStatus.Trim(),
+                SortOrder = dto.SortOrder ?? 1,
+                Active = dto.Active
             };
             db.ServiceBays.Add(b);
         }
@@ -262,118 +829,370 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         {
             b.Name = dto.Name.Trim();
             b.BayType = string.IsNullOrWhiteSpace(dto.BayType) ? b.BayType : dto.BayType.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.BayGroup)) b.BayGroup = dto.BayGroup.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.DealerCode)) b.DealerCode = dto.DealerCode.Trim();
+            b.SupportedServiceCodes = dto.SupportedServiceCodes ?? b.SupportedServiceCodes;
+            if (dto.LiftCapacityTon.HasValue) b.LiftCapacityTon = dto.LiftCapacityTon.Value;
+            b.EvHighVoltageReady = dto.EvHighVoltageReady;
             b.CapacityPerSlot = Math.Max(1, dto.CapacityPerSlot ?? b.CapacityPerSlot);
+            if (!string.IsNullOrWhiteSpace(dto.MaintenanceStatus)) b.MaintenanceStatus = dto.MaintenanceStatus.Trim();
+            if (dto.SortOrder.HasValue) b.SortOrder = dto.SortOrder.Value;
+            b.Active = dto.Active;
         }
         await db.SaveChangesAsync();
-        return new { b.Code, b.Name, b.BayType, b.DealerCode, b.CapacityPerSlot, b.Active };
+        return b;
     }
 
-    public async Task<object> ListBaysAsync(string? dealer)
+    public async Task<bool> DeleteBayAsync(string code)
     {
-        var q = db.ServiceBays.Where(b => b.OrgId == Org);
-        if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(b => b.DealerCode == dealer.Trim());
-        var items = await q.OrderBy(b => b.Code).Select(b => new { b.Code, b.Name, b.BayType, b.DealerCode, b.CapacityPerSlot, b.Active }).ToListAsync();
-        return new { count = items.Count, items };
+        var key = code.Trim().ToUpperInvariant();
+        var b = await db.ServiceBays.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == key);
+        if (b is null) return false;
+        var hasActiveAppt = await db.Appointments.AnyAsync(a => a.OrgId == Org && a.BayCode == key
+            && (a.Status == ApptStatus.Confirmed || a.Status == ApptStatus.CheckedIn || a.Status == ApptStatus.InService));
+        if (hasActiveAppt)
+            throw new InvalidOperationException($"Khoang {key} đang có lịch hẹn hoạt động, không thể xóa.");
+        db.ServiceBays.Remove(b);
+        await db.SaveChangesAsync();
+        return true;
     }
 
-    // ===== Kỹ thuật viên (Ser_Engineer) =====
+    public async Task<object> ListBaysAsync(string? dealer, string? q = null, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var query = db.ServiceBays.AsNoTracking().Where(b => b.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(b => b.DealerCode == dealer.Trim());
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(b => b.Code.ToLower().Contains(k) || b.Name.ToLower().Contains(k) || b.BayType.ToLower().Contains(k));
+        }
+        var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await query.OrderBy(b => b.SortOrder).ThenBy(b => b.Code)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
+    }
+
+    // ===== Kỹ thuật viên (Engineer) =====
     public async Task<object> AddEngineerAsync(AddEngineerDto dto)
     {
         var code = dto.Code.Trim().ToUpperInvariant();
         var e = await db.Engineers.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == code);
-        if (e is null) { e = new Engineer { OrgId = Org, Code = code, Name = dto.Name.Trim(), Skill = dto.Skill, DealerCode = dto.DealerCode?.Trim() ?? "", Active = true }; db.Engineers.Add(e); }
-        else { e.Name = dto.Name.Trim(); e.Skill = dto.Skill; e.DealerCode = dto.DealerCode?.Trim() ?? e.DealerCode; }
+        if (e is null)
+        {
+            e = new Engineer
+            {
+                OrgId = Org, Code = code, Name = dto.Name.Trim(), Skill = dto.Skill,
+                DealerCode = string.IsNullOrWhiteSpace(dto.DealerCode) ? "VN001" : dto.DealerCode.Trim(),
+                Phone = dto.Phone, Email = dto.Email,
+                TeamCode = string.IsNullOrWhiteSpace(dto.TeamCode) ? "TEAM-A" : dto.TeamCode.Trim(),
+                SkillLevel = string.IsNullOrWhiteSpace(dto.SkillLevel) ? "Senior" : dto.SkillLevel.Trim(),
+                SkillTags = dto.SkillTags ?? dto.Skill,
+                CertificationNo = dto.CertificationNo,
+                EfficiencyRate = dto.EfficiencyRate ?? 1.05m,
+                DailyStdMinutes = dto.DailyStdMinutes ?? 480,
+                DefaultBayCode = dto.DefaultBayCode,
+                Active = dto.Active
+            };
+            db.Engineers.Add(e);
+        }
+        else
+        {
+            e.Name = dto.Name.Trim();
+            e.Skill = dto.Skill ?? e.Skill;
+            if (!string.IsNullOrWhiteSpace(dto.DealerCode)) e.DealerCode = dto.DealerCode.Trim();
+            e.Phone = dto.Phone ?? e.Phone;
+            e.Email = dto.Email ?? e.Email;
+            if (!string.IsNullOrWhiteSpace(dto.TeamCode)) e.TeamCode = dto.TeamCode.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.SkillLevel)) e.SkillLevel = dto.SkillLevel.Trim();
+            e.SkillTags = dto.SkillTags ?? e.SkillTags;
+            e.CertificationNo = dto.CertificationNo ?? e.CertificationNo;
+            if (dto.EfficiencyRate.HasValue) e.EfficiencyRate = dto.EfficiencyRate.Value;
+            if (dto.DailyStdMinutes.HasValue) e.DailyStdMinutes = dto.DailyStdMinutes.Value;
+            e.DefaultBayCode = dto.DefaultBayCode ?? e.DefaultBayCode;
+            e.Active = dto.Active;
+        }
         await db.SaveChangesAsync();
-        return new { e.Code, e.Name, e.Skill, e.DealerCode, e.Active };
+        return e;
     }
 
-    public async Task<object> ListEngineersAsync(string? dealer)
+    public async Task<bool> DeleteEngineerAsync(string code)
     {
-        var q = db.Engineers.Where(e => e.OrgId == Org);
-        if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(e => e.DealerCode == dealer.Trim());
-        var items = await q.OrderBy(e => e.Code).Select(e => new { e.Code, e.Name, e.Skill, e.DealerCode, e.Active }).ToListAsync();
-        return new { count = items.Count, items };
+        var key = code.Trim().ToUpperInvariant();
+        var e = await db.Engineers.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == key);
+        if (e is null) return false;
+        db.Engineers.Remove(e);
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<object> ListEngineersAsync(string? dealer, string? q = null, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var query = db.Engineers.AsNoTracking().Where(e => e.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(e => e.DealerCode == dealer.Trim());
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(e => e.Code.ToLower().Contains(k) || e.Name.ToLower().Contains(k) || (e.Skill != null && e.Skill.ToLower().Contains(k)) || (e.SkillTags != null && e.SkillTags.ToLower().Contains(k)));
+        }
+        var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await query.OrderBy(e => e.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
     public async Task<object> EngineerWorkloadAsync(string date, string? dealer)
     {
         if (!DateTime.TryParse(date, out var d)) d = DateTime.Today;
-        var engs = db.Engineers.Where(x => x.OrgId == Org && x.Active);
+        var engs = db.Engineers.AsNoTracking().Where(x => x.OrgId == Org && x.Active);
         if (!string.IsNullOrWhiteSpace(dealer)) engs = engs.Where(x => x.DealerCode == dealer);
         var list = await engs.OrderBy(x => x.Code).ToListAsync();
-        var appts = await db.Appointments.Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date
-            && (a.Status == ApptStatus.Confirmed || a.Status == ApptStatus.CheckedIn)).ToListAsync();
-        var items = list.Select(e => new
+        var appts = await db.Appointments.AsNoTracking().Where(a => a.OrgId == Org && a.PreferredAt.Date == d.Date
+            && (a.Status == ApptStatus.Confirmed || a.Status == ApptStatus.CheckedIn
+                || a.Status == ApptStatus.AssignedBayAndTech || a.Status == ApptStatus.InService || a.Status == ApptStatus.QualityCheck)).ToListAsync();
+        var items = list.Select(e =>
         {
-            e.Code, e.Name, e.Skill, e.DealerCode, e.Active,
-            jobs = appts.Count(a => a.Engineer == e.Name || a.Engineer == e.Code)
+            var matched = appts.Where(a => a.Engineer == e.Name || a.Engineer == e.Code).ToList();
+            return new
+            {
+                e.Code, e.Name, e.Skill, e.SkillLevel, e.SkillTags, e.DealerCode, e.DefaultBayCode, e.EfficiencyRate, e.DailyStdMinutes, e.Active,
+                jobs = matched.Count,
+                assignedMinutes = matched.Sum(a => a.EstimatedMinutes)
+            };
         });
         return new { date = d.ToString("yyyy-MM-dd"), engineers = list.Count, items };
     }
 
-    // ===== Chăm sóc KH dịch vụ (Ser_CustomerCare) =====
+    // ===== Chăm sóc KH dịch vụ (CareReminder) =====
     public async Task<object> CreateReminderAsync(CreateReminderDto dto)
     {
         var r = new CareReminder
         {
             OrgId = Org, CustomerName = dto.CustomerName.Trim(), Phone = dto.Phone.Trim(),
-            Vin = dto.Vin?.Trim().ToUpperInvariant(), Plate = dto.Plate?.Trim(),
+            Vin = dto.Vin?.Trim().ToUpperInvariant(), Plate = dto.Plate?.Trim().ToUpperInvariant(),
             CareType = string.IsNullOrWhiteSpace(dto.CareType) ? "Maintenance" : dto.CareType!.Trim(),
-            DueDate = dto.DueDate, Note = dto.Note, Status = "Pending"
+            DueDate = dto.DueDate, Note = dto.Note, Status = "Pending",
+            DealerCode = string.IsNullOrWhiteSpace(dto.DealerCode) ? "VN001" : dto.DealerCode.Trim(),
+            IntervalKm = dto.IntervalKm, RuleCode = dto.RuleCode
         };
         db.CareReminders.Add(r);
         await db.SaveChangesAsync();
-        return new { r.Id, r.CustomerName, r.CareType, r.DueDate, r.Status };
+        return new { r.Id, r.CustomerName, r.CareType, r.DueDate, r.Status, r.DealerCode };
     }
 
-    public async Task<object> ListRemindersAsync(string? status, string? careType, string? dueBefore)
+    public async Task<object> ListRemindersAsync(string? status, string? careType, string? dueBefore, string? q = null, int page = 1, int pageSize = 25)
     {
-        var q = db.CareReminders.Where(r => r.OrgId == Org);
-        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(r => r.Status == status);
-        if (!string.IsNullOrWhiteSpace(careType)) q = q.Where(r => r.CareType == careType);
-        if (!string.IsNullOrWhiteSpace(dueBefore) && DateTime.TryParse(dueBefore, out var d)) q = q.Where(r => r.DueDate.Date <= d.Date);
-        var items = await q.OrderBy(r => r.DueDate).Take(500).Select(r => new
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var query = db.CareReminders.AsNoTracking().Where(r => r.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(r => r.Status == status);
+        if (!string.IsNullOrWhiteSpace(careType)) query = query.Where(r => r.CareType == careType);
+        if (!string.IsNullOrWhiteSpace(dueBefore) && DateTime.TryParse(dueBefore, out var d)) query = query.Where(r => r.DueDate.Date <= d.Date);
+        if (!string.IsNullOrWhiteSpace(q))
         {
-            r.Id, r.CustomerName, r.Phone, r.Vin, r.Plate, r.CareType, r.DueDate, r.Status, r.Note, r.BookingCode, r.ContactedAt
-        }).ToListAsync();
-        return new { count = items.Count, items };
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(r => r.CustomerName.ToLower().Contains(k) || r.Phone.Contains(k) || (r.Plate != null && r.Plate.ToLower().Contains(k)));
+        }
+
+        var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await query.OrderBy(r => r.DueDate)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(r => new
+            {
+                r.Id, r.CustomerName, r.Phone, r.Vin, r.Plate, r.CareType, r.RuleCode, r.IntervalKm, r.OdometerAtService,
+                r.DueDate, r.Status, r.Note, r.BookingCode, r.SourceBookingCode, r.AttemptCount, r.LastChannel,
+                r.PromisedDate, r.CloseReasonCode, r.DealerCode, r.ContactedAt
+            }).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
-    public async Task<object?> ContactReminderAsync(long id, string? note)
+    public async Task<object?> ContactReminderAsync(long id, string? note, string? channel = null, string? outcome = null, DateTime? promisedDate = null, string? contactedBy = null)
     {
         var r = await db.CareReminders.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
         if (r is null || r.Status is "Booked" or "Closed") return null;
-        r.Status = "Contacted"; r.ContactedAt = DateTime.Now;
-        if (!string.IsNullOrWhiteSpace(note)) r.Note = note;
+        r.AttemptCount += 1;
+        r.LastChannel = string.IsNullOrWhiteSpace(channel) ? "Call" : channel.Trim();
+        r.ContactedAt = DateTime.Now;
+        if (promisedDate.HasValue)
+        {
+            r.Status = "Promised";
+            r.PromisedDate = promisedDate.Value;
+        }
+        else
+        {
+            r.Status = "Contacted";
+        }
+        if (!string.IsNullOrWhiteSpace(note)) r.Note = note.Trim();
+
+        db.CareInteractionLogs.Add(new CareInteractionLog
+        {
+            OrgId = Org,
+            CareReminderId = r.Id,
+            Channel = r.LastChannel,
+            Outcome = string.IsNullOrWhiteSpace(outcome) ? "Đã liên hệ" : outcome.Trim(),
+            Note = note,
+            ContactedBy = contactedBy ?? "CSKH",
+            CreatedAt = DateTime.Now
+        });
         await db.SaveChangesAsync();
-        return new { r.Id, r.Status, r.ContactedAt };
+        return new { r.Id, r.Status, r.ContactedAt, r.AttemptCount, r.LastChannel, r.PromisedDate };
+    }
+
+    public async Task<object?> CloseReminderAsync(long id, CloseReminderDto dto)
+    {
+        var r = await db.CareReminders.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
+        if (r is null || r.Status is "Booked" or "Closed") return null;
+        r.Status = "Closed";
+        r.CloseReasonCode = dto.ReasonCode;
+        if (!string.IsNullOrWhiteSpace(dto.Note)) r.Note = dto.Note.Trim();
+        db.CareInteractionLogs.Add(new CareInteractionLog
+        {
+            OrgId = Org, CareReminderId = r.Id, Channel = "System",
+            Outcome = $"Đóng nhắc ({dto.ReasonCode})", Note = dto.Note, ContactedBy = "CSKH"
+        });
+        await db.SaveChangesAsync();
+        return new { r.Id, r.Status, r.CloseReasonCode, r.Note };
     }
 
     public async Task<object?> ConvertReminderAsync(long id, ConvertDto dto)
     {
         var r = await db.CareReminders.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
         if (r is null || r.Status == "Booked") return null;
-        var book = await BookAsync(new BookDto(r.CustomerName, r.Phone, r.Vin, r.Plate,
-            dto.ServiceType ?? (r.CareType == "Maintenance" ? "Bảo dưỡng định kỳ" : r.CareType),
-            dto.PreferredAt, dto.DealerCode, $"Từ nhắc CSKH #{r.Id} ({r.CareType})"));
-        var json = System.Text.Json.JsonSerializer.SerializeToElement(book);
+        var svcType = !string.IsNullOrWhiteSpace(dto.ServiceType)
+            ? dto.ServiceType
+            : r.CareType switch
+            {
+                "Maintenance" => "Bảo dưỡng định kỳ",
+                "Insurance" => "Đồng sơn bảo hiểm & Tái tục BH",
+                "WarrantyExpiry" => "Kiểm tra bảo hành điện tử",
+                _ => r.CareType
+            };
+        var book = await BookAsync(new BookDto(
+            r.CustomerName, r.Phone, r.Vin, r.Plate, svcType,
+            dto.PreferredAt, dto.DealerCode ?? r.DealerCode,
+            $"Từ nhắc CSKH #{r.Id} ({r.CareType})",
+            BayCode: dto.BayCode, ServiceCode: dto.ServiceCode, ChannelCode: "CareConvert", CareReminderId: r.Id));
+
+        var json = JsonSerializer.SerializeToElement(book);
         string code = json.GetProperty("Code").GetString()!;
-        r.Status = "Booked"; r.BookingCode = code;
+
+        if (!string.IsNullOrWhiteSpace(dto.BayCode) || !string.IsNullOrWhiteSpace(dto.Engineer))
+            await ConfirmAsync(code, new ConfirmDto(dto.Engineer, dto.BayCode));
+
+        r.Status = "Booked";
+        r.BookingCode = code;
         await db.SaveChangesAsync();
         return new { r.Id, r.Status, bookingCode = code, dto.PreferredAt };
     }
 
+    public async Task<object> GetReminderLogsAsync(long id)
+    {
+        var logs = await db.CareInteractionLogs.AsNoTracking()
+            .Where(l => l.OrgId == Org && l.CareReminderId == id)
+            .OrderByDescending(l => l.CreatedAt).ToListAsync();
+        return new { count = logs.Count, items = logs };
+    }
+
     public async Task<object> CareStatsAsync()
     {
-        var q = db.CareReminders.Where(r => r.OrgId == Org);
+        var q = db.CareReminders.AsNoTracking().Where(r => r.OrgId == Org);
         var today = DateTime.Now.Date;
         return new
         {
             total = await q.CountAsync(),
-            pending = await q.CountAsync(r => r.Status == "Pending"),
+            scheduled = await q.CountAsync(r => r.Status == "Scheduled"),
+            pending = await q.CountAsync(r => r.Status == "Pending" || r.Status == "Due"),
             contacted = await q.CountAsync(r => r.Status == "Contacted"),
+            promised = await q.CountAsync(r => r.Status == "Promised"),
             booked = await q.CountAsync(r => r.Status == "Booked"),
-            overdue = await q.CountAsync(r => r.Status == "Pending" && r.DueDate.Date < today)
+            closed = await q.CountAsync(r => r.Status == "Closed"),
+            overdue = await q.CountAsync(r => (r.Status == "Pending" || r.Status == "Due") && r.DueDate.Date < today)
         };
+    }
+
+    // ===== Waitlist & Audit Logs =====
+    public async Task<object> ListWaitlistAsync(string? dealer, string? status, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var q = db.WaitlistEntries.AsNoTracking().Where(w => w.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(w => w.DealerCode == dealer);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(w => w.Status == status);
+        var total = await q.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await q.OrderBy(w => w.Priority).ThenBy(w => w.DesiredDate)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
+    }
+
+    public async Task<object> CreateWaitlistAsync(CreateWaitlistDto dto)
+    {
+        var entry = new WaitlistEntry
+        {
+            OrgId = Org,
+            Code = "WL" + DateTime.Now.ToString("yyMMddHHmm") + Random.Shared.Next(10, 99),
+            CustomerName = dto.CustomerName.Trim(),
+            Phone = dto.Phone.Trim(),
+            Plate = dto.Plate?.Trim().ToUpperInvariant(),
+            Vin = dto.Vin?.Trim().ToUpperInvariant(),
+            DealerCode = string.IsNullOrWhiteSpace(dto.DealerCode) ? "VN001" : dto.DealerCode.Trim(),
+            ServiceCode = dto.ServiceCode,
+            ServiceType = string.IsNullOrWhiteSpace(dto.ServiceType) ? "Bảo dưỡng 10.000 km" : dto.ServiceType.Trim(),
+            DesiredDate = dto.DesiredDate,
+            DesiredTimeRange = string.IsNullOrWhiteSpace(dto.DesiredTimeRange) ? "08:00-12:00" : dto.DesiredTimeRange.Trim(),
+            Priority = Math.Clamp(dto.Priority, 1, 3),
+            Status = "Waiting",
+            Note = dto.Note
+        };
+        db.WaitlistEntries.Add(entry);
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    public async Task<object?> PromoteWaitlistAsync(long id, PromoteWaitlistDto dto)
+    {
+        var w = await db.WaitlistEntries.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
+        if (w is null || w.Status == "Converted") return null;
+
+        var booked = await BookAsync(new BookDto(
+            w.CustomerName, w.Phone, w.Vin, w.Plate, w.ServiceType,
+            dto.PreferredAt, w.DealerCode, $"Xếp lịch từ Waitlist {w.Code}. {w.Note}",
+            BayCode: dto.BayCode, AdvisorName: dto.AdvisorName, ServiceCode: w.ServiceCode, ChannelCode: "Waitlist"));
+
+        var json = JsonSerializer.SerializeToElement(booked);
+        string code = json.GetProperty("Code").GetString()!;
+        await ConfirmAsync(code, new ConfirmDto(dto.Engineer, dto.BayCode, dto.AdvisorName));
+
+        w.Status = "Converted";
+        w.ConvertedBookingCode = code;
+        await db.SaveChangesAsync();
+        return new { w.Id, w.Code, w.Status, bookingCode = code };
+    }
+
+    public async Task<bool> CancelWaitlistAsync(long id)
+    {
+        var w = await db.WaitlistEntries.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
+        if (w is null) return false;
+        w.Status = "Cancelled";
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<object> ListAuditLogsAsync(string? entityCode = null, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var q = db.BookingAuditLogs.AsNoTracking().Where(l => l.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(entityCode)) q = q.Where(l => l.EntityCode == entityCode.Trim().ToUpperInvariant());
+        var total = await q.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await q.OrderByDescending(l => l.CreatedAt)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 }
