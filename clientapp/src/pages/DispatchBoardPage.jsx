@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { api, fmtTime } from '../api';
-import { Icon, StatusBadge, TableExportButtons } from '../components/UiKit';
+import { Icon, Modal, StatusBadge, TableExportButtons } from '../components/UiKit';
 
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
 export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dealer, setDealer] = useState('');
+  const [viewMode, setViewMode] = useState('bay'); // 'bay' | 'tech'
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const [bdOpen, setBdOpen] = useState(false);
+  const [bdForm, setBdForm] = useState({ bayCode: '', maintenanceStatus: 'Broken', reason: 'Sự cố thủy lực cầu nâng cần chuyển lịch khẩn cấp' });
 
   const load = async () => {
     setLoading(true);
@@ -16,6 +20,9 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
       const qs = new URLSearchParams({ date, ...(dealer ? { dealer } : {}) });
       const res = await api(`/api/v1/dispatch/board?${qs}`);
       setBoard(res);
+      if (!bdForm.bayCode && res?.bays?.length > 0) {
+        setBdForm((p) => ({ ...p, bayCode: res.bays[0].code }));
+      }
     } catch (e) {
       if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
     } finally {
@@ -42,22 +49,42 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
     return start < slotEnd && slotStart < end;
   };
 
+  const triggerBayBreakdown = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/v1/dispatch/bay-breakdown', {
+        method: 'POST',
+        body: { bayCode: bdForm.bayCode, date, maintenanceStatus: bdForm.maintenanceStatus, reason: bdForm.reason }
+      });
+      onToast(true, `Đã khóa ${res.bayCode} (${res.maintenanceStatus}): Tự động chuyển ${res.reassignedCount}/${res.affected} lịch sang khoang khác.`);
+      setBdOpen(false);
+      load();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
   return (
     <div>
       <div className="card">
         <div className="card-header">
           <div>
-            <h3 className="card-title">Bảng điều phối Khoang dịch vụ &amp; Công suất Kỹ thuật viên (Dispatch Board)</h3>
-            <div className="muted">Kiểm tra trùng lịch theo khoảng thời gian thực tế [Bắt đầu, Kết thúc) · Nhấn ô trống để đặt lịch ngay</div>
+            <h3 className="card-title">Bảng điều phối Khoang dịch vụ &amp; Công suất Kỹ thuật viên (Gantt)</h3>
+            <div className="muted">Kiểm tra trùng lịch theo khoảng thời gian thực tế [Bắt đầu, Kết thúc) · Chuyển đổi Gantt Khoang / Gantt KTV</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+              <button type="button" className={`btn sm ${viewMode === 'bay' ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setViewMode('bay')}>Gantt Khoang</button>
+              <button type="button" className={`btn sm ${viewMode === 'tech' ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setViewMode('tech')}>Gantt KTV</button>
+            </div>
             <input type="date" style={{ width: 150 }} value={date} onChange={(e) => setDate(e.target.value)} />
-            <select style={{ width: 170 }} value={dealer} onChange={(e) => setDealer(e.target.value)}>
+            <select style={{ width: 165 }} value={dealer} onChange={(e) => setDealer(e.target.value)}>
               <option value="">Tất cả chi nhánh</option>
               <option value="VN001">VN001 - Cầu Giấy</option>
               <option value="VN002">VN002 - Long Biên</option>
               <option value="VN003">VN003 - Quận 7</option>
             </select>
+            <button type="button" className="btn sm danger" onClick={() => setBdOpen(true)}>Sự cố Khoang</button>
             <TableExportButtons
               title={`DieuPhoiKhoang_${date}`}
               columns={['Mã khoang', 'Tên khoang', 'Loại khoang', 'Công suất/slot', 'Số xe', 'Phút đặt', 'Tỷ lệ lấp đầy (%)']}
@@ -89,22 +116,22 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
           ))}
         </div>
 
-        {/* Bay Gantt Matrix */}
-        {loading && <div className="muted">Đang tải bảng điều phối khoang...</div>}
-        {!loading && board && (
+        {/* Bay or Tech Gantt Matrix */}
+        {loading && <div className="muted">Đang tải bảng điều phối...</div>}
+        {!loading && board && viewMode === 'bay' && (
           <div className="gantt-wrap">
             <div className="gantt-grid">
               <div className="gantt-head">Khoang dịch vụ / Cầu nâng</div>
-              {HOURS.map((h) => (
-                <div key={h} className="gantt-head">{String(h).padStart(2, '0')}:00</div>
-              ))}
+              {HOURS.map((h) => <div key={h} className="gantt-head">{String(h).padStart(2, '0')}:00</div>)}
 
               {board.bays.map((b) => (
                 <React.Fragment key={b.code}>
                   <div className="gantt-bay-cell">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <strong className="mono">{b.code}</strong>
-                      <span className={`badge ${b.utilizationPct >= 80 ? 'warning' : 'primary'}`}>{b.utilizationPct}%</span>
+                      <span className={`badge ${b.maintenanceStatus !== 'Ready' ? 'danger' : b.utilizationPct >= 80 ? 'warning' : 'primary'}`}>
+                        {b.maintenanceStatus !== 'Ready' ? b.maintenanceStatus : `${b.utilizationPct}%`}
+                      </span>
                     </div>
                     <div style={{ fontSize: 12, fontWeight: 600 }}>{b.name}</div>
                     <div className="muted" style={{ fontSize: 11 }}>{b.bayType} · Cap: {b.capacityPerSlot}</div>
@@ -117,23 +144,50 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
                         key={h}
                         className="gantt-slot-cell"
                         title={`Nhấn để đặt lịch vào ${b.code} lúc ${String(h).padStart(2, '0')}:00`}
-                        onClick={() => onOpenNew({
-                          bayCode: b.code,
-                          dealerCode: b.dealerCode,
-                          preferredAt: `${date}T${String(h).padStart(2, '0')}:00`
-                        })}
+                        onClick={() => onOpenNew({ bayCode: b.code, dealerCode: b.dealerCode, preferredAt: `${date}T${String(h).padStart(2, '0')}:00` })}
                       >
                         {cellAppts.map((a) => (
-                          <div
-                            key={a.code}
-                            className={`gantt-appt ${apptStyleClass(a.status)}`}
-                            onClick={(e) => { e.stopPropagation(); onOpenDetail(a.code); }}
-                          >
+                          <div key={a.code} className={`gantt-appt ${apptStyleClass(a.status)}`} onClick={(e) => { e.stopPropagation(); onOpenDetail(a.code); }}>
                             <div style={{ fontWeight: 700 }}>{a.plate || a.code}</div>
                             <div>{a.customerName}</div>
-                            <div className="muted" style={{ fontSize: 10 }}>
-                              {fmtTime(a.preferredAt)} ({a.estimatedMinutes}p) · {a.engineer || 'Chưa KTV'}
-                            </div>
+                            <div className="muted" style={{ fontSize: 10 }}>{fmtTime(a.preferredAt)} ({a.estimatedMinutes}p) · {a.engineer || 'Chưa KTV'}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!loading && board && viewMode === 'tech' && (
+          <div className="gantt-wrap">
+            <div className="gantt-grid">
+              <div className="gantt-head">Kỹ thuật viên / Ca trực</div>
+              {HOURS.map((h) => <div key={h} className="gantt-head">{String(h).padStart(2, '0')}:00</div>)}
+
+              {(board.engineers || []).map((eng) => (
+                <React.Fragment key={eng.code}>
+                  <div className="gantt-bay-cell">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong className="mono">{eng.code}</strong>
+                      <span className={`badge ${eng.allocationPct >= 90 ? 'danger' : eng.allocationPct >= 60 ? 'warning' : 'success'}`}>{eng.allocationPct}%</span>
+                    </div>
+                    <div style={{ fontSize: 12, fontWeight: 600 }}>{eng.name}</div>
+                    <div className="muted" style={{ fontSize: 11 }}>{eng.skillLevel} · {eng.shiftTime}</div>
+                  </div>
+
+                  {HOURS.map((h) => {
+                    const cellAppts = (eng.appointments || []).filter((a) => overlapsHour(a, h));
+                    return (
+                      <div key={h} className="gantt-slot-cell">
+                        {cellAppts.map((a) => (
+                          <div key={a.code} className={`gantt-appt ${apptStyleClass(a.status)}`} onClick={(e) => { e.stopPropagation(); onOpenDetail(a.code); }}>
+                            <div style={{ fontWeight: 700 }}>{a.plate || a.code}</div>
+                            <div>{a.serviceType}</div>
+                            <div className="muted" style={{ fontSize: 10 }}>{fmtTime(a.preferredAt)} · Khoang {a.bayCode || '—'}</div>
                           </div>
                         ))}
                       </div>
@@ -147,7 +201,6 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
       </div>
 
       <div className="charts-grid">
-        {/* Technician Dispatch & Workload */}
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">Điều phối Kỹ thuật viên &amp; Tải công việc ({date})</h3>
@@ -155,35 +208,16 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
           </div>
           <div className="table-wrap">
             <table>
-              <thead>
-                <tr>
-                  <th>KTV / Tổ</th>
-                  <th>Kỹ năng</th>
-                  <th>Ca trực</th>
-                  <th>Số ca</th>
-                  <th>Phút giao / Định mức</th>
-                  <th>Tải (%)</th>
-                </tr>
-              </thead>
+              <thead><tr><th>KTV / Tổ</th><th>Kỹ năng</th><th>Ca trực</th><th>Số ca</th><th>Phút giao / Định mức</th><th>Tải (%)</th></tr></thead>
               <tbody>
                 {(board?.engineers || []).map((e) => (
                   <tr key={e.code}>
-                    <td>
-                      <div><strong>{e.name}</strong></div>
-                      <div className="muted mono">{e.code} · {e.defaultBayCode || '—'}</div>
-                    </td>
-                    <td>
-                      <div>{e.skill}</div>
-                      <span className="badge info">{e.skillLevel}</span>
-                    </td>
+                    <td><div><strong>{e.name}</strong></div><div className="muted mono">{e.code} · {e.defaultBayCode || '—'}</div></td>
+                    <td><div>{e.skill}</div><span className="badge info">{e.skillLevel}</span></td>
                     <td className="tnum">{e.shiftTime}</td>
                     <td className="tnum"><strong>{e.jobs}</strong></td>
                     <td className="tnum">{e.assignedMinutes} / {e.dailyStdMinutes}p</td>
-                    <td>
-                      <span className={`badge ${e.allocationPct >= 90 ? 'danger' : e.allocationPct >= 60 ? 'warning' : 'success'}`}>
-                        {e.allocationPct}%
-                      </span>
-                    </td>
+                    <td><span className={`badge ${e.allocationPct >= 90 ? 'danger' : e.allocationPct >= 60 ? 'warning' : 'success'}`}>{e.allocationPct}%</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -191,27 +225,15 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
           </div>
         </div>
 
-        {/* Unassigned Queue */}
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">Lịch hẹn chưa gán Khoang / KTV ({board?.unassigned?.length || 0})</h3>
           </div>
           <div className="table-wrap">
             <table>
-              <thead>
-                <tr>
-                  <th>Mã hẹn</th>
-                  <th>Khách / Xe</th>
-                  <th>Dịch vụ</th>
-                  <th>Giờ hẹn</th>
-                  <th>Trạng thái</th>
-                  <th>Điều phối</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Mã hẹn</th><th>Khách / Xe</th><th>Dịch vụ</th><th>Giờ hẹn</th><th>Trạng thái</th><th>Điều phối</th></tr></thead>
               <tbody>
-                {(board?.unassigned || []).length === 0 && (
-                  <tr><td colSpan={6} className="muted">Tất cả lịch ngày {date} đã được phân khoang &amp; KTV.</td></tr>
-                )}
+                {(board?.unassigned || []).length === 0 && <tr><td colSpan={6} className="muted">Tất cả lịch ngày {date} đã được phân khoang &amp; KTV.</td></tr>}
                 {(board?.unassigned || []).map((a) => (
                   <tr key={a.code}>
                     <td className="mono"><strong>{a.code}</strong></td>
@@ -219,15 +241,7 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
                     <td>{a.serviceType}</td>
                     <td className="tnum">{fmtTime(a.preferredAt)}</td>
                     <td><StatusBadge status={a.status} /></td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn xs info"
-                        onClick={() => onOpenAction(a, a.status === 'Requested' ? 'confirm' : 'assign')}
-                      >
-                        Gán Khoang/KTV
-                      </button>
-                    </td>
+                    <td><button type="button" className="btn xs info" onClick={() => onOpenAction(a, a.status === 'Requested' ? 'confirm' : 'assign')}>Gán Khoang/KTV</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -235,6 +249,27 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
           </div>
         </div>
       </div>
+
+      {bdOpen && (
+        <Modal title="Xử lý Sự cố Khoang & Tự động Điều chuyển Lịch" onClose={() => setBdOpen(false)} footer={<><button type="button" className="btn ghost" onClick={() => setBdOpen(false)}>Đóng</button><button type="submit" form="bdForm" className="btn danger">Khóa Khoang &amp; Chuyển lịch</button></>}>
+          <form id="bdForm" onSubmit={triggerBayBreakdown} className="form-grid">
+            <div>
+              <label>Khoang gặp sự cố *</label>
+              <select value={bdForm.bayCode} onChange={(e) => setBdForm({ ...bdForm, bayCode: e.target.value })}>
+                {(board?.bays || []).map((b) => <option key={b.code} value={b.code}>{b.code} — {b.name} ({b.bookedCount} xe)</option>)}
+              </select>
+            </div>
+            <div>
+              <label>Trạng thái mới</label>
+              <select value={bdForm.maintenanceStatus} onChange={(e) => setBdForm({ ...bdForm, maintenanceStatus: e.target.value })}>
+                <option value="Broken">Broken (Hỏng đột xuất)</option>
+                <option value="Maintenance">Maintenance (Bảo trì cầu nâng)</option>
+              </select>
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Lý do sự cố *</label><input required value={bdForm.reason} onChange={(e) => setBdForm({ ...bdForm, reason: e.target.value })} /></div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

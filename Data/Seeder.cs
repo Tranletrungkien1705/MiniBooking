@@ -539,6 +539,77 @@ public static class Seeder
             );
             await db.SaveChangesAsync();
         }
+
+        // 7. Wave 2-3: BookingChannels, TestDriveFleet, RecallCampaigns, SMS/ZNS Queue
+        var channelSeeds = new[]
+        {
+            new BookingChannel { OrgId = orgId, Code = "PORTAL", Name = "Cổng Web Đặt lịch Khách hàng", ChannelType = "Online", AutoConfirmEnabled = true, MinLeadTimeMinutes = 120, MaxAdvanceDays = 30, RequirePhoneOtp = false },
+            new BookingChannel { OrgId = orgId, Code = "ZALO", Name = "Zalo Mini App Official", ChannelType = "Messaging", AutoConfirmEnabled = true, MinLeadTimeMinutes = 60, MaxAdvanceDays = 45, RequirePhoneOtp = false },
+            new BookingChannel { OrgId = orgId, Code = "HOTLINE", Name = "Tổng đài CSKH 1900 6868", ChannelType = "Voice", AutoConfirmEnabled = false, MinLeadTimeMinutes = 30, MaxAdvanceDays = 60, RequirePhoneOtp = false },
+            new BookingChannel { OrgId = orgId, Code = "WALKIN", Name = "Khách vãng lai (Walk-In)", ChannelType = "WalkIn", AutoConfirmEnabled = false, MinLeadTimeMinutes = 0, MaxAdvanceDays = 1, RequirePhoneOtp = false },
+            new BookingChannel { OrgId = orgId, Code = "CARE", Name = "Chuyển đổi từ Nhắc CSKH", ChannelType = "Voice", AutoConfirmEnabled = true, MinLeadTimeMinutes = 60, MaxAdvanceDays = 60, RequirePhoneOtp = false },
+            new BookingChannel { OrgId = orgId, Code = "OEMAPP", Name = "Ứng dụng Di động Chủ xe", ChannelType = "Online", AutoConfirmEnabled = true, MinLeadTimeMinutes = 120, MaxAdvanceDays = 30, RequirePhoneOtp = true }
+        };
+        foreach (var ch in channelSeeds)
+            if (!await db.BookingChannels.AnyAsync(x => x.OrgId == orgId && x.Code == ch.Code))
+                db.BookingChannels.Add(ch);
+
+        var tdVehicles = new[]
+        {
+            new TestDriveVehicle { OrgId = orgId, Code = "TD-SF-01", DealerCode = "VN001", Model = "Santa Fe Calligraphy 2.5T", SpecName = "Calligraphy HTRAC", Plate = "30K-990.01", FuelType = "Xăng", Color = "Xanh Rừng", OdoKm = 2450, Status = "Ready" },
+            new TestDriveVehicle { OrgId = orgId, Code = "TD-IQ5-02", DealerCode = "VN001", Model = "IONIQ 5 Prestige EV", SpecName = "72.6 kWh RWD", Plate = "30L-510.02", FuelType = "EV", Color = "Xám Titan", OdoKm = 1820, Status = "Ready" },
+            new TestDriveVehicle { OrgId = orgId, Code = "TD-TUC-03", DealerCode = "VN001", Model = "Tucson 1.6 Turbo HTRAC", SpecName = "Turbo HTRAC", Plate = "30K-771.03", FuelType = "Xăng", Color = "Trắng Ngọc", OdoKm = 3190, Status = "Ready" },
+            new TestDriveVehicle { OrgId = orgId, Code = "TD-ACC-04", DealerCode = "VN002", Model = "Accent 1.5 AT Cao cấp", SpecName = "Cao cấp", Plate = "30K-412.04", FuelType = "Xăng", Color = "Đỏ Đô", OdoKm = 4210, Status = "Ready" },
+            new TestDriveVehicle { OrgId = orgId, Code = "TD-CRE-05", DealerCode = "VN003", Model = "Creta 1.5 Đặc Biệt", SpecName = "Đặc Biệt", Plate = "51K-882.05", FuelType = "Xăng", Color = "Đen", OdoKm = 2900, Status = "Ready" }
+        };
+        foreach (var tv in tdVehicles)
+            if (!await db.TestDriveVehicles.AnyAsync(x => x.OrgId == orgId && x.Code == tv.Code))
+                db.TestDriveVehicles.Add(tv);
+
+        var tdBookings = new[]
+        {
+            new TestDriveBooking { OrgId = orgId, Code = "TDB260301", VehicleCode = "TD-SF-01", Model = "Santa Fe Calligraphy 2.5T", DealerCode = "VN001", CustomerName = "Nguyễn Hữu Khang", Phone = "0904112233", DriverLicenseNo = "010189001122", AdvisorName = "CVDV Lê Thị Hương", StartAt = today.AddHours(10), EndAt = today.AddHours(11), StartOdoKm = 2450, Status = "Confirmed", Note = "Lái thử cung đường Phạm Hùng - Đại lộ Thăng Long" },
+            new TestDriveBooking { OrgId = orgId, Code = "TDB260302", VehicleCode = "TD-IQ5-02", Model = "IONIQ 5 Prestige EV", DealerCode = "VN001", CustomerName = "Trần Minh Ngọc", Phone = "0913445566", DriverLicenseNo = "010192004455", AdvisorName = "CVDV Nguyễn Đức Mạnh", StartAt = today.AddDays(1).AddHours(9), EndAt = today.AddDays(1).AddHours(10), Status = "Scheduled", Note = "Trải nghiệm tăng tốc xe điện EV & tính năng V2L" },
+            new TestDriveBooking { OrgId = orgId, Code = "TDB260303", VehicleCode = "TD-TUC-03", Model = "Tucson 1.6 Turbo HTRAC", DealerCode = "VN001", CustomerName = "Lê Hoàng Anh", Phone = "0988667788", DriverLicenseNo = "010187009988", AdvisorName = "CVDV Lê Thị Hương", StartAt = today.AddDays(-1).AddHours(14), EndAt = today.AddDays(-1).AddHours(15), StartOdoKm = 3172, EndOdoKm = 3190, FeedbackRating = 5, Status = "Completed", Note = "Khách hài lòng, đã chốt cọc Tucson Turbo" },
+            new TestDriveBooking { OrgId = orgId, Code = "TDB260304", VehicleCode = "TD-ACC-04", Model = "Accent 1.5 AT Cao cấp", DealerCode = "VN002", CustomerName = "Phạm Văn Quân", Phone = "0977554433", AdvisorName = "CVDV Đỗ Thị Lan", StartAt = today.AddHours(14), EndAt = today.AddHours(15), Status = "Confirmed", Note = "So sánh cảm giác lái trong đô thị" }
+        };
+        foreach (var tb in tdBookings)
+            if (!await db.TestDriveBookings.AnyAsync(x => x.OrgId == orgId && x.Code == tb.Code))
+                db.TestDriveBookings.Add(tb);
+
+        var recCamps = new[]
+        {
+            new ServiceRecallCampaign { OrgId = orgId, CampaignCode = "RC-2026-ABS02", Title = "Kiểm tra cảm biến tốc độ bánh xe ABS & chụp chống ẩm", ModelScope = "Tucson / Creta", Severity = "Safety", EstimatedMinutes = 60, PartsKitCode = "KIT-ABS-26", AffectedCount = 2, BookedCount = 1, CompletedCount = 0, Status = "Open", DueDate = today.AddDays(30) },
+            new ServiceRecallCampaign { OrgId = orgId, CampaignCode = "RC-2026-ACU03", Title = "Cập nhật phần mềm hộp điều khiển túi khí ACU (GDS)", ModelScope = "Santa Fe / Custin", Severity = "Safety", EstimatedMinutes = 45, PartsKitCode = "SW-ACU-26", AffectedCount = 2, BookedCount = 0, CompletedCount = 1, Status = "Open", DueDate = today.AddDays(25) },
+            new ServiceRecallCampaign { OrgId = orgId, CampaignCode = "RC-2026-BMS05", Title = "Cân bằng cell pin cao áp & cập nhật BMS IONIQ 5", ModelScope = "IONIQ 5 EV", Severity = "ServiceAction", EstimatedMinutes = 75, PartsKitCode = "SW-BMS-EV", AffectedCount = 1, BookedCount = 0, CompletedCount = 0, Status = "Open", DueDate = today.AddDays(40) }
+        };
+        foreach (var rc in recCamps)
+            if (!await db.ServiceRecallCampaigns.AnyAsync(x => x.OrgId == orgId && x.CampaignCode == rc.CampaignCode))
+                db.ServiceRecallCampaigns.Add(rc);
+
+        if (!await db.RecallBookingItems.AnyAsync(x => x.OrgId == orgId))
+        {
+            db.RecallBookingItems.AddRange(
+                new RecallBookingItem { OrgId = orgId, CampaignCode = "RC-2026-ABS02", Vin = "KMHCT41DBRU000001", CustomerName = "Nguyễn Hoàng Nam", Phone = "0903112233", Plate = "30K-688.88", DealerCode = "VN001", AppointmentCode = "AP26030101", Status = "Booked", BookedAt = now.AddDays(-1) },
+                new RecallBookingItem { OrgId = orgId, CampaignCode = "RC-2026-ABS02", Vin = "KMHCT41DBRU000008", CustomerName = "Lương Thị Thanh Bình", Phone = "0909223311", Plate = "30H-332.18", DealerCode = "VN001", Status = "PendingContact" },
+                new RecallBookingItem { OrgId = orgId, CampaignCode = "RC-2026-ACU03", Vin = "KMHCT41DBRU000003", CustomerName = "Lê Quốc Bảo", Phone = "0987654321", Plate = "30H-452.19", DealerCode = "VN001", AppointmentCode = "AP26030103", Status = "Completed", BookedAt = now.AddDays(-3), CompletedAt = now.AddDays(-1) },
+                new RecallBookingItem { OrgId = orgId, CampaignCode = "RC-2026-ACU03", Vin = "KMHCT41DBRU000012", CustomerName = "Đặng Quốc Toàn", Phone = "0988776611", Plate = "30H-640.28", DealerCode = "VN001", Status = "PendingContact" },
+                new RecallBookingItem { OrgId = orgId, CampaignCode = "RC-2026-BMS05", Vin = "KMHCT41DBRU000021", CustomerName = "Công ty Công nghệ Xanh", Phone = "0913889977", Plate = "30L-518.90", DealerCode = "VN001", Status = "PendingContact" }
+            );
+        }
+
+        if (!await db.NotificationQueueItems.AnyAsync(x => x.OrgId == orgId))
+        {
+            db.NotificationQueueItems.AddRange(
+                new NotificationQueueItem { OrgId = orgId, Code = "NTF260301", Channel = "ZNS", NotificationType = "T-24h", RecipientName = "Nguyễn Hoàng Nam", Phone = "0903112233", RefEntityCode = "AP26030101", DealerCode = "VN001", TemplateCode = "ZNS-REMIND-24H", PayloadText = "Nhắc lịch hẹn AP26030101 (30K-688.88) lúc 09:00 tại Xưởng 3S Cầu Giấy.", ScheduledAt = now.AddHours(-12), SentAt = now.AddHours(-11), Status = "Sent" },
+                new NotificationQueueItem { OrgId = orgId, Code = "NTF260302", Channel = "ZNS", NotificationType = "T-2h", RecipientName = "Lê Quốc Bảo", Phone = "0987654321", RefEntityCode = "AP26030103", DealerCode = "VN001", TemplateCode = "ZNS-REMIND-2H", PayloadText = "Còn 2 giờ nữa tới lịch hẹn AP26030103 (30H-452.19). KHOANG-02 đã sẵn sàng đón xe.", ScheduledAt = now.AddHours(1), Status = "Queued" },
+                new NotificationQueueItem { OrgId = orgId, Code = "NTF260303", Channel = "SMS", NotificationType = "WaitlistOffer", RecipientName = "Nguyễn Đức Thắng", Phone = "0907556644", RefEntityCode = "WL260301", DealerCode = "VN001", TemplateCode = "SMS-WAITLIST", PayloadText = "Xưởng Cầu Giấy vừa có slot trống lúc 10:00 hôm nay cho 30K-338.90. Phản hồi Y để giữ chỗ.", ScheduledAt = now.AddMinutes(-20), Status = "Queued" },
+                new NotificationQueueItem { OrgId = orgId, Code = "NTF260304", Channel = "ZNS", NotificationType = "RecallAlert", RecipientName = "Lương Thị Thanh Bình", Phone = "0909223311", RefEntityCode = "RC-2026-ABS02", DealerCode = "VN001", TemplateCode = "ZNS-RECALL", PayloadText = "Xe 30H-332.18 thuộc chiến dịch kiểm tra ABS miễn phí RC-2026-ABS02. Đặt lịch ưu tiên tại xưởng.", ScheduledAt = now.AddHours(-2), Status = "Failed", RetryCount = 1, ErrorMessage = "Zalo ZNS timeout - cần gửi SMS dự phòng" },
+                new NotificationQueueItem { OrgId = orgId, Code = "NTF260305", Channel = "ZNS", NotificationType = "CareReminder", RecipientName = "Hoàng Văn Phúc", Phone = "0936998877", RefEntityCode = "CARE-5K", DealerCode = "VN001", TemplateCode = "ZNS-MAINT-5K", PayloadText = "Xe 30K-128.99 sắp đến mốc bảo dưỡng 5.000 km. Mời Quý khách đặt lịch nhận ưu đãi.", ScheduledAt = now, Status = "Queued" }
+            );
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static async Task MigrateSqliteAutoAsync(AppDbContext db)
@@ -602,7 +673,13 @@ public static class Seeder
             "ALTER TABLE Appointments ADD COLUMN ConsentAcceptedAt TEXT NULL",
             "ALTER TABLE Appointments ADD COLUMN IsWalkIn INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE Appointments ADD COLUMN QcPassedBy TEXT NULL",
-            "ALTER TABLE Appointments ADD COLUMN ReworkCount INTEGER NOT NULL DEFAULT 0"
+            "ALTER TABLE Appointments ADD COLUMN ReworkCount INTEGER NOT NULL DEFAULT 0",
+            "CREATE TABLE IF NOT EXISTS BookingChannels (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Name TEXT NOT NULL DEFAULT '', ChannelType TEXT NOT NULL DEFAULT 'Online', AutoConfirmEnabled INTEGER NOT NULL DEFAULT 1, MinLeadTimeMinutes INTEGER NOT NULL DEFAULT 120, MaxAdvanceDays INTEGER NOT NULL DEFAULT 30, RequirePhoneOtp INTEGER NOT NULL DEFAULT 0, Active INTEGER NOT NULL DEFAULT 1)",
+            "CREATE TABLE IF NOT EXISTS TestDriveVehicles (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', Model TEXT NOT NULL DEFAULT '', SpecName TEXT NOT NULL DEFAULT '', Plate TEXT NOT NULL DEFAULT '', FuelType TEXT NOT NULL DEFAULT 'Xăng', Color TEXT NOT NULL DEFAULT 'Trắng', OdoKm INTEGER NOT NULL DEFAULT 0, Status TEXT NOT NULL DEFAULT 'Ready', Active INTEGER NOT NULL DEFAULT 1)",
+            "CREATE TABLE IF NOT EXISTS TestDriveBookings (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', VehicleCode TEXT NOT NULL DEFAULT '', Model TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', CustomerName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', DriverLicenseNo TEXT NULL, AdvisorName TEXT NOT NULL DEFAULT '', StartAt TEXT NOT NULL DEFAULT '', EndAt TEXT NOT NULL DEFAULT '', StartOdoKm INTEGER NULL, EndOdoKm INTEGER NULL, FeedbackRating INTEGER NULL, Status TEXT NOT NULL DEFAULT 'Scheduled', Note TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS ServiceRecallCampaigns (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, CampaignCode TEXT NOT NULL DEFAULT '', Title TEXT NOT NULL DEFAULT '', ModelScope TEXT NOT NULL DEFAULT '', Severity TEXT NOT NULL DEFAULT 'Safety', EstimatedMinutes INTEGER NOT NULL DEFAULT 60, PartsKitCode TEXT NULL, AffectedCount INTEGER NOT NULL DEFAULT 0, BookedCount INTEGER NOT NULL DEFAULT 0, CompletedCount INTEGER NOT NULL DEFAULT 0, Status TEXT NOT NULL DEFAULT 'Open', DueDate TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS RecallBookingItems (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, CampaignCode TEXT NOT NULL DEFAULT '', Vin TEXT NOT NULL DEFAULT '', CustomerName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', Plate TEXT NULL, DealerCode TEXT NOT NULL DEFAULT 'VN001', AppointmentCode TEXT NULL, Status TEXT NOT NULL DEFAULT 'PendingContact', BookedAt TEXT NULL, CompletedAt TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS NotificationQueueItems (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Channel TEXT NOT NULL DEFAULT 'ZNS', NotificationType TEXT NOT NULL DEFAULT 'T-24h', RecipientName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', RefEntityCode TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', TemplateCode TEXT NULL, PayloadText TEXT NOT NULL DEFAULT '', ScheduledAt TEXT NOT NULL DEFAULT '', SentAt TEXT NULL, RetryCount INTEGER NOT NULL DEFAULT 0, Status TEXT NOT NULL DEFAULT 'Queued', ErrorMessage TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')"
         };
         foreach (var sql in stmts)
         {
@@ -684,11 +761,26 @@ public static class Seeder
             "ALTER TABLE public.\"Appointments\" ADD COLUMN IF NOT EXISTS \"ConsentAcceptedAt\" timestamp NULL",
             "ALTER TABLE public.\"Appointments\" ADD COLUMN IF NOT EXISTS \"IsWalkIn\" boolean NOT NULL DEFAULT false",
             "ALTER TABLE public.\"Appointments\" ADD COLUMN IF NOT EXISTS \"QcPassedBy\" text NULL",
-            "ALTER TABLE public.\"Appointments\" ADD COLUMN IF NOT EXISTS \"ReworkCount\" integer NOT NULL DEFAULT 0"
+            "ALTER TABLE public.\"Appointments\" ADD COLUMN IF NOT EXISTS \"ReworkCount\" integer NOT NULL DEFAULT 0",
+
+            "CREATE TABLE IF NOT EXISTS public.\"BookingChannels\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Name\" text NOT NULL DEFAULT '', \"ChannelType\" text NOT NULL DEFAULT 'Online', \"AutoConfirmEnabled\" boolean NOT NULL DEFAULT true, \"MinLeadTimeMinutes\" integer NOT NULL DEFAULT 120, \"MaxAdvanceDays\" integer NOT NULL DEFAULT 30, \"RequirePhoneOtp\" boolean NOT NULL DEFAULT false, \"Active\" boolean NOT NULL DEFAULT true)",
+            "CREATE TABLE IF NOT EXISTS public.\"TestDriveVehicles\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"Model\" text NOT NULL DEFAULT '', \"SpecName\" text NOT NULL DEFAULT '', \"Plate\" text NOT NULL DEFAULT '', \"FuelType\" text NOT NULL DEFAULT 'Xăng', \"Color\" text NOT NULL DEFAULT 'Trắng', \"OdoKm\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Ready', \"Active\" boolean NOT NULL DEFAULT true)",
+            "CREATE TABLE IF NOT EXISTS public.\"TestDriveBookings\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"VehicleCode\" text NOT NULL DEFAULT '', \"Model\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"DriverLicenseNo\" text NULL, \"AdvisorName\" text NOT NULL DEFAULT '', \"StartAt\" timestamp NOT NULL DEFAULT now(), \"EndAt\" timestamp NOT NULL DEFAULT now(), \"StartOdoKm\" integer NULL, \"EndOdoKm\" integer NULL, \"FeedbackRating\" integer NULL, \"Status\" text NOT NULL DEFAULT 'Scheduled', \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"ServiceRecallCampaigns\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CampaignCode\" text NOT NULL DEFAULT '', \"Title\" text NOT NULL DEFAULT '', \"ModelScope\" text NOT NULL DEFAULT '', \"Severity\" text NOT NULL DEFAULT 'Safety', \"EstimatedMinutes\" integer NOT NULL DEFAULT 60, \"PartsKitCode\" text NULL, \"AffectedCount\" integer NOT NULL DEFAULT 0, \"BookedCount\" integer NOT NULL DEFAULT 0, \"CompletedCount\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Open', \"DueDate\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"RecallBookingItems\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CampaignCode\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Plate\" text NULL, \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"AppointmentCode\" text NULL, \"Status\" text NOT NULL DEFAULT 'PendingContact', \"BookedAt\" timestamp NULL, \"CompletedAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"NotificationQueueItems\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Channel\" text NOT NULL DEFAULT 'ZNS', \"NotificationType\" text NOT NULL DEFAULT 'T-24h', \"RecipientName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"RefEntityCode\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"TemplateCode\" text NULL, \"PayloadText\" text NOT NULL DEFAULT '', \"ScheduledAt\" timestamp NOT NULL DEFAULT now(), \"SentAt\" timestamp NULL, \"RetryCount\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Queued', \"ErrorMessage\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())"
         };
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync();
         foreach (var sql in stmts)
         {
-            try { await db.Database.ExecuteSqlRawAsync(sql); }
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                await cmd.ExecuteNonQueryAsync();
+            }
             catch (Exception ex) { Log.Warning("Postgres schema migration ({Sql}): {Msg}", sql, ex.Message); }
         }
     }

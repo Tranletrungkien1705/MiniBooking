@@ -48,6 +48,10 @@ public record UpsertReasonCodeDto(
     string Code, string Category, string Name, string FaultAttribution = "Khách hàng",
     bool PenaltyApplies = false, bool RequireManagerApproval = false, int SortOrder = 1, bool Active = true);
 
+public record UpsertChannelDto(
+    string Code, string Name, string ChannelType = "Online", bool AutoConfirmEnabled = true,
+    int MinLeadTimeMinutes = 120, int MaxAdvanceDays = 30, bool RequirePhoneOtp = false, bool Active = true);
+
 public interface IMasterAndBiService
 {
     Task<object> ListDealersAsync(string? q, int page = 1, int pageSize = 25);
@@ -81,6 +85,10 @@ public interface IMasterAndBiService
     Task<object> ListReasonCodesAsync(string? category, int page = 1, int pageSize = 25);
     Task<object> UpsertReasonCodeAsync(UpsertReasonCodeDto dto);
     Task<bool> DeleteReasonCodeAsync(string code);
+
+    Task<object> ListChannelsAsync(string? q, int page = 1, int pageSize = 25);
+    Task<object> UpsertChannelAsync(UpsertChannelDto dto);
+    Task<bool> DeleteChannelAsync(string code);
 
     Task<object> GetBiReportAsync(string? fromDate, string? toDate, string? dealer);
 }
@@ -484,6 +492,48 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         return true;
     }
 
+    // 8b. BookingChannels
+    public async Task<object> ListChannelsAsync(string? q, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page); pageSize = NormSize(pageSize);
+        var query = db.BookingChannels.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(x => x.Code.ToLower().Contains(k) || x.Name.ToLower().Contains(k) || x.ChannelType.ToLower().Contains(k));
+        }
+        var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await query.OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
+    }
+
+    public async Task<object> UpsertChannelAsync(UpsertChannelDto dto)
+    {
+        var code = dto.Code.Trim().ToUpperInvariant();
+        var ch = await db.BookingChannels.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == code);
+        if (ch is null) { ch = new BookingChannel { OrgId = Org, Code = code }; db.BookingChannels.Add(ch); }
+        ch.Name = dto.Name.Trim();
+        ch.ChannelType = dto.ChannelType;
+        ch.AutoConfirmEnabled = dto.AutoConfirmEnabled;
+        ch.MinLeadTimeMinutes = Math.Max(0, dto.MinLeadTimeMinutes);
+        ch.MaxAdvanceDays = Math.Max(1, dto.MaxAdvanceDays);
+        ch.RequirePhoneOtp = dto.RequirePhoneOtp;
+        ch.Active = dto.Active;
+        await db.SaveChangesAsync();
+        return ch;
+    }
+
+    public async Task<bool> DeleteChannelAsync(string code)
+    {
+        var key = code.Trim().ToUpperInvariant();
+        var ch = await db.BookingChannels.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == key);
+        if (ch is null) return false;
+        db.BookingChannels.Remove(ch);
+        await db.SaveChangesAsync();
+        return true;
+    }
+
     // 9. Workshop Booking BI Report
     public async Task<object> GetBiReportAsync(string? fromDate, string? toDate, string? dealer)
     {
@@ -610,6 +660,63 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
             .GroupBy(a => a.FaultAttribution ?? "Khách hàng")
             .Select(g => new { fault = g.Key, count = g.Count() }).ToList();
 
+        // 8. Wave 3 Depth: Hourly Utilization Heatmap (R01), No-Show Watchlist (R03), Deposit Recon (R04), SLA Breaches (R06), Parts Readiness (R07), Audit & ND13 Consent (R08)
+        int totalBayCap = Math.Max(1, bays.Sum(b => b.CapacityPerSlot));
+        var hourlyUtilization = Enumerable.Range(8, 10).Select(h =>
+        {
+            int count = activeAppts.Count(a => a.PreferredAt.Hour == h);
+            double util = Math.Min(100, Math.Round(count * 100.0 / (totalBayCap * Math.Max(1, Math.Min(daySpan, 7))), 1));
+            int idleMinutes = Math.Max(0, (totalBayCap * Math.Min(daySpan, 7) - count) * 60);
+            return new { hour = $"{h:00}:00", bookings = count, utilizationPct = util, idleLossMinutes = idleMinutes };
+        }).ToList();
+
+        var noShowDetails = appts
+            .Where(a => a.Status is ApptStatus.NoShow or ApptStatus.Cancelled)
+            .OrderByDescending(a => a.PreferredAt)
+            .Select(a => new
+            {
+                a.Code, a.CustomerName, a.Phone, a.Plate, a.ServiceType, a.PreferredAt,
+                status = a.Status.ToString(), a.ReasonCode, fault = a.FaultAttribution ?? "Khách hàng", a.CancelReason, a.DepositStatus
+            }).ToList();
+
+        var deposits = new
+        {
+            heldCount = appts.Count(a => a.DepositStatus == "Held"),
+            heldAmount = appts.Where(a => a.DepositStatus == "Held").Sum(a => a.DepositAmount),
+            appliedAmount = appts.Where(a => a.DepositStatus == "Applied").Sum(a => a.DepositAmount),
+            refundedAmount = appts.Where(a => a.DepositStatus == "Refunded").Sum(a => a.DepositAmount),
+            forfeitedAmount = appts.Where(a => a.DepositStatus == "Forfeited").Sum(a => a.DepositAmount)
+        };
+
+        var slaBreaches = new
+        {
+            confirmOver15m = appts.Count(a => a.ConfirmedAt.HasValue && (a.ConfirmedAt.Value - a.CreatedAt).TotalMinutes > 15),
+            checkInOver10m = appts.Count(a => a.CheckedInAt.HasValue && a.ArrivedAt.HasValue && (a.CheckedInAt.Value - a.ArrivedAt.Value).TotalMinutes > 10),
+            deliveryOverdue = doneList.Count(a => (a.ActualMinutes ?? a.EstimatedMinutes) > a.EstimatedMinutes + a.BufferMinutes)
+        };
+
+        var tomorrowEnd = DateTime.Today.AddDays(3);
+        var partsReadiness = await db.Appointments.AsNoTracking()
+            .Where(a => a.OrgId == Org && a.PreferredAt >= DateTime.Today && a.PreferredAt <= tomorrowEnd
+                        && (dealerCode == null || a.DealerCode == dealerCode)
+                        && (a.Status == ApptStatus.Requested || a.Status == ApptStatus.Confirmed))
+            .OrderBy(a => a.PreferredAt)
+            .Select(a => new
+            {
+                a.Code, a.CustomerName, a.Plate, a.ServiceCode, a.ServiceType, a.PreferredAt, a.PartsPreCheckStatus
+            }).ToListAsync();
+
+        var audits = await db.BookingAuditLogs.AsNoTracking().Where(l => l.OrgId == Org).OrderByDescending(l => l.CreatedAt).Take(200).ToListAsync();
+        var customers = await db.CustomerVehicles.AsNoTracking().Where(c => c.OrgId == Org).ToListAsync();
+        var auditCompliance = new
+        {
+            totalAudits = audits.Count,
+            reopenOverrides = audits.Count(l => l.Action is "ManagerReopen" or "BayBreakdownReassign"),
+            totalReschedules = appts.Sum(a => a.RescheduleCount),
+            nd13ConsentPct = customers.Count > 0 ? Math.Round(customers.Count(c => c.ConsentAccepted) * 100.0 / customers.Count, 1) : 100.0,
+            znsOptInPct = customers.Count > 0 ? Math.Round(customers.Count(c => c.ZnsOptIn) * 100.0 / customers.Count, 1) : 100.0
+        };
+
         return new
         {
             period = new { from = from.ToString("yyyy-MM-dd"), to = to.AddDays(-1).ToString("yyyy-MM-dd"), dealer = dealerCode ?? "ALL" },
@@ -628,7 +735,8 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
                 realizedRevenue,
                 aro,
                 careContactRatePct = careDue > 0 ? Math.Round(careContacted * 100.0 / careDue, 1) : 0,
-                careConversionRatePct = careContacted > 0 ? Math.Round(careBooked * 100.0 / careContacted, 1) : 0
+                careConversionRatePct = careContacted > 0 ? Math.Round(careBooked * 100.0 / careContacted, 1) : 0,
+                partsShortageRiskCount = partsReadiness.Count(p => p.PartsPreCheckStatus == "ShortageRisk")
             },
             bayStats,
             techStats,
@@ -639,7 +747,13 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
                 new { stage = "Đến hạn nhắc", count = careDue },
                 new { stage = "Đã liên hệ", count = careContacted },
                 new { stage = "Đã đặt lịch", count = careBooked }
-            }
+            },
+            hourlyUtilization,
+            noShowDetails,
+            revenueReconciliation = deposits,
+            slaBreaches,
+            partsReadiness,
+            auditCompliance
         };
     }
 }

@@ -517,6 +517,88 @@ app.MapPost("/api/v1/masters/reason-codes", async (UpsertReasonCodeDto dto, IMas
 app.MapDelete("/api/v1/masters/reason-codes/{code}", async (string code, IMasterAndBiService svc) =>
     await svc.DeleteReasonCodeAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
+app.MapGet("/api/v1/masters/channels", async (string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListChannelsAsync(q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/masters/channels", async (UpsertChannelDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertChannelAsync(dto))).RequireAuthorization();
+app.MapPut("/api/v1/masters/channels/{code}", async (string code, UpsertChannelDto dto, IMasterAndBiService svc) =>
+    Results.Ok(await svc.UpsertChannelAsync(dto with { Code = code }))).RequireAuthorization();
+app.MapDelete("/api/v1/masters/channels/{code}", async (string code, IMasterAndBiService svc) =>
+    await svc.DeleteChannelAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
+
+// ---- Wave 2-3: Bay Breakdown, Deposits, Test-Drive Fleet, Recall Booking, SMS/ZNS Queue ----
+app.MapPost("/api/v1/dispatch/bay-breakdown", async (EmergencyBayBreakdownDto dto, IBookingService svc) =>
+{
+    try { return Results.Ok(await svc.EmergencyBayBreakdownAsync(dto)); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapPost("/api/appointments/{code}/deposit", async (string code, DepositActionDto dto, IBookingService svc) =>
+{
+    try
+    {
+        var r = await svc.UpdateDepositAsync(code, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không tìm thấy lịch hẹn." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/test-drives/vehicles", async (string? dealer, string? q, IBookingService svc) =>
+    Results.Ok(await svc.ListTestDriveVehiclesAsync(dealer, q))).RequireAuthorization();
+app.MapPost("/api/v1/test-drives/vehicles", async (UpsertTestDriveVehicleDto dto, IBookingService svc) =>
+    Results.Ok(await svc.UpsertTestDriveVehicleAsync(dto))).RequireAuthorization();
+
+app.MapGet("/api/v1/test-drives", async (string? status, string? dealer, string? q, int? page, int? pageSize, IBookingService svc) =>
+    Results.Ok(await svc.ListTestDriveBookingsAsync(status, dealer, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/test-drives", async (CreateTestDriveBookingDto dto, IBookingService svc) =>
+{
+    try { return Results.Ok(await svc.CreateTestDriveBookingAsync(dto)); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+app.MapPost("/api/v1/test-drives/{code}/{action}", async (string code, string action, TestDriveTransitionDto? dto, IBookingService svc) =>
+{
+    try
+    {
+        var r = await svc.TransitionTestDriveAsync(code, action, dto);
+        return r is null ? Results.NotFound(new { code, error = "Không tìm thấy lịch lái thử hoặc sai trạng thái." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/recall-campaigns", async (IBookingService svc) =>
+    Results.Ok(await svc.ListRecallCampaignsAsync())).RequireAuthorization();
+app.MapPost("/api/v1/recall-campaigns", async (CreateRecallCampaignDto dto, IBookingService svc) =>
+{
+    try { return Results.Ok(await svc.CreateRecallCampaignAsync(dto)); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+app.MapGet("/api/v1/recall-campaigns/items", async (string? campaignCode, string? status, int? page, int? pageSize, IBookingService svc) =>
+    Results.Ok(await svc.ListRecallBookingsAsync(campaignCode, status, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/recall-campaigns/items/{id:long}/book", async (long id, BookRecallSlotDto dto, IBookingService svc) =>
+{
+    try
+    {
+        var r = await svc.BookRecallSlotAsync(id, dto);
+        return r is null ? Results.NotFound(new { id, error = "Không thấy xe cần triệu hồi hoặc đã hoàn tất." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+app.MapPost("/api/v1/recall-campaigns/items/{id:long}/complete", async (long id, IBookingService svc) =>
+{
+    var r = await svc.CompleteRecallItemAsync(id);
+    return r is null ? Results.NotFound(new { id, error = "Không thấy xe cần triệu hồi." }) : Results.Ok(r);
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/notifications", async (string? status, string? type, int? page, int? pageSize, IBookingService svc) =>
+    Results.Ok(await svc.ListNotificationsAsync(status, type, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapPost("/api/v1/notifications/generate-due", async (IBookingService svc) =>
+    Results.Ok(await svc.GenerateDueNotificationsAsync())).RequireAuthorization();
+app.MapPost("/api/v1/notifications/{id:long}/{action}", async (long id, string action, QueueProcessDto? dto, IBookingService svc) =>
+{
+    var r = await svc.ProcessNotificationAsync(id, action, dto);
+    return r is null ? Results.NotFound(new { id, error = "Không thấy tin nhắn hoặc sai thao tác." }) : Results.Ok(r);
+}).RequireAuthorization();
+
 // ---- Workshop Booking BI Reports ----
 app.MapGet("/api/v1/reports/bi", async (string? from, string? to, string? dealer, IMasterAndBiService svc) =>
     Results.Ok(await svc.GetBiReportAsync(from, to, dealer))).RequireAuthorization();

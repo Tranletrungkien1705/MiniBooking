@@ -210,6 +210,100 @@ public class BookingServiceTests
             Assert.True(await db.Dealers.CountAsync() >= 3);
             Assert.True(await db.ServiceCatalogs.CountAsync() >= 10);
             Assert.True(await db.CareTemplates.CountAsync() >= 7);
+            Assert.True(await db.BookingChannels.CountAsync() >= 6);
+            Assert.True(await db.TestDriveVehicles.CountAsync() >= 5);
+            Assert.True(await db.ServiceRecallCampaigns.CountAsync() >= 3);
+            Assert.True(await db.NotificationQueueItems.CountAsync() >= 5);
+        }
+    }
+
+    [Fact]
+    public async Task TestDriveFleet_OverlapGuard_And_StartComplete_Work()
+    {
+        var (db, svc, _, conn) = NewSvc();
+        using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            var start = DateTime.Today.AddDays(3).AddHours(10);
+            var b1 = (TestDriveBooking)await svc.CreateTestDriveBookingAsync(new CreateTestDriveBookingDto(
+                "TD-SF-01", "Nguyễn Test", "0901122334", "010190001", "CVDV Hương", start, 60, "Lái thử"));
+            Assert.Equal("Confirmed", b1.Status);
+
+            // Overlapping time on same demo vehicle blocks double-booking
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.CreateTestDriveBookingAsync(new CreateTestDriveBookingDto(
+                    "TD-SF-01", "Khách trùng", "0909998887", null, "CVDV Hương", start.AddMinutes(30), 60)));
+
+            var started = (TestDriveBooking?)await svc.TransitionTestDriveAsync(b1.Code, "start", new TestDriveTransitionDto(OdoKm: 2500));
+            Assert.Equal("InProgress", started!.Status);
+            var completed = (TestDriveBooking?)await svc.TransitionTestDriveAsync(b1.Code, "complete", new TestDriveTransitionDto(OdoKm: 2518, FeedbackRating: 5));
+            Assert.Equal("Completed", completed!.Status);
+            Assert.Equal(2518, completed.EndOdoKm);
+        }
+    }
+
+    [Fact]
+    public async Task RecallCampaign_Create_BookServiceSlot_And_Complete_Works()
+    {
+        var (db, svc, _, conn) = NewSvc();
+        using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            var camp = (ServiceRecallCampaign)await svc.CreateRecallCampaignAsync(new CreateRecallCampaignDto(
+                "RC-TEST-99", "Cập nhật phần mềm phanh ABS", "Santa Fe", "Safety", 45, "KIT-TEST"));
+            Assert.True(camp.AffectedCount >= 1);
+
+            var list = J(await svc.ListRecallBookingsAsync("RC-TEST-99", "PendingContact"));
+            var firstId = list.GetProperty("items")[0].GetProperty("Id").GetInt64();
+
+            var booked = J(await svc.BookRecallSlotAsync(firstId, new BookRecallSlotDto(DateTime.Today.AddDays(4).AddHours(9), "VN001", "KHOANG-02")));
+            Assert.Equal("Booked", booked.GetProperty("Status").GetString());
+            Assert.StartsWith("AP", booked.GetProperty("appointmentCode").GetString());
+
+            var done = (RecallBookingItem?)await svc.CompleteRecallItemAsync(firstId);
+            Assert.Equal("Completed", done!.Status);
+        }
+    }
+
+    [Fact]
+    public async Task NotificationQueue_And_BayBreakdown_And_Deposit_And_8AngleBi_Work()
+    {
+        var (db, svc, masterSvc, conn) = NewSvc();
+        using (conn)
+        {
+            await Seeder.SeedAsync(db);
+
+            // Generate due ZNS/SMS reminders and process one bypassing quiet hours
+            var gen = J(await svc.GenerateDueNotificationsAsync());
+            Assert.True(gen.GetProperty("generated").GetInt32() >= 0);
+
+            var qList = J(await svc.ListNotificationsAsync("Queued", null));
+            var ntfId = qList.GetProperty("items")[0].GetProperty("Id").GetInt64();
+            var sent = (NotificationQueueItem?)await svc.ProcessNotificationAsync(ntfId, "send", new QueueProcessDto(BypassQuietHours: true));
+            Assert.Equal("Sent", sent!.Status);
+
+            // Bay breakdown reassigns confirmed appointments automatically
+            var bayBreak = J(await svc.EmergencyBayBreakdownAsync(new EmergencyBayBreakdownDto("KHOANG-01", DateTime.Today.ToString("yyyy-MM-dd"), "Broken", "Hỏng phớt cầu nâng")));
+            Assert.Equal("Broken", bayBreak.GetProperty("MaintenanceStatus").GetString());
+
+            // Deposit Hold & Apply
+            var depHold = J(await svc.UpdateDepositAsync("AP26030101", new DepositActionDto("Hold", 1_000_000m, "Cọc trước")));
+            Assert.Equal("Held", depHold.GetProperty("DepositStatus").GetString());
+            var depApply = J(await svc.UpdateDepositAsync("AP26030101", new DepositActionDto("Apply", 1_000_000m, "Cấn trừ hóa đơn")));
+            Assert.Equal("Applied", depApply.GetProperty("DepositStatus").GetString());
+
+            // BookingChannels CRUD + 8 BI Analytics payload check
+            var ch = (BookingChannel)await masterSvc.UpsertChannelAsync(new UpsertChannelDto("PARTNER", "Cổng Đối tác Bảo hiểm", "Online", true, 90, 45));
+            Assert.Equal("PARTNER", ch.Code);
+            Assert.True(await masterSvc.DeleteChannelAsync("PARTNER"));
+
+            var bi = J(await masterSvc.GetBiReportAsync(DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd"), DateTime.Today.AddDays(7).ToString("yyyy-MM-dd"), null));
+            Assert.True(bi.TryGetProperty("hourlyUtilization", out _));
+            Assert.True(bi.TryGetProperty("noShowDetails", out _));
+            Assert.True(bi.TryGetProperty("revenueReconciliation", out _));
+            Assert.True(bi.TryGetProperty("slaBreaches", out _));
+            Assert.True(bi.TryGetProperty("partsReadiness", out _));
+            Assert.True(bi.TryGetProperty("auditCompliance", out _));
         }
     }
 }

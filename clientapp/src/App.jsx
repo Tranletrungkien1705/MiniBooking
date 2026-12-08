@@ -11,6 +11,9 @@ import DispatchBoardPage from './pages/DispatchBoardPage';
 import MastersPage from './pages/MastersPage';
 import PortalPage from './pages/PortalPage';
 import WaitlistPage from './pages/WaitlistPage';
+import TestDrivesPage from './pages/TestDrivesPage';
+import RecallBookingPage from './pages/RecallBookingPage';
+import NotificationsQueuePage from './pages/NotificationsQueuePage';
 
 const NAV_GROUPS = [
   {
@@ -18,24 +21,30 @@ const NAV_GROUPS = [
     items: [
       { to: '/', label: 'Bảng điều hành Xưởng', icon: 'dashboard' },
       { to: '/appointments', label: 'Danh sách Lịch hẹn', icon: 'calendar' },
-      { to: '/dispatch', label: 'Bảng điều phối Khoang & KTV', icon: 'grid' },
+      { to: '/dispatch', label: 'Gantt Khoang & KTV', icon: 'grid' },
+      { to: '/test-drives', label: 'Đội xe Lái thử Demo', icon: 'car' },
+      { to: '/recall-booking', label: 'Đặt lịch Triệu hồi (Recall)', icon: 'shield' },
       { to: '/waitlist', label: 'Hàng chờ Waitlist & Audit', icon: 'clock' },
       { to: '/care', label: 'Nhắc bảo dưỡng & CSKH', icon: 'bell' },
+      { to: '/notifications', label: 'Hàng đợi SMS / Zalo ZNS', icon: 'bell' },
       { to: '/portal', label: 'Cổng Đặt lịch & Tra cứu KH', icon: 'search' }
     ]
   },
   {
-    group: 'Danh mục Master Data',
+    group: 'Danh mục Master Data (12)',
     items: [
       { to: '/masters/bays', label: 'Khoang dịch vụ & Cầu nâng', icon: 'wrench' },
       { to: '/masters/engineers', label: 'Kỹ thuật viên & Kỹ năng', icon: 'users' },
+      { to: '/masters/shifts', label: 'Ca trực Kỹ thuật viên', icon: 'clock' },
       { to: '/masters/services', label: 'Gói Dịch vụ & Định mức', icon: 'layers' },
       { to: '/masters/dealers', label: 'Chi nhánh & Xưởng 3S', icon: 'building' },
       { to: '/masters/care-templates', label: 'Mẫu CSKH (5k/10k/20k)', icon: 'bell' },
       { to: '/masters/advisors', label: 'Cố vấn Dịch vụ (CVDV)', icon: 'users' },
-      { to: '/masters/customers', label: 'Khách hàng & Xe / VIN', icon: 'car' },
+      { to: '/masters/customers', label: 'Khách hàng Dịch vụ', icon: 'users' },
+      { to: '/masters/vehicles', label: 'Phương tiện / VIN / Recall', icon: 'car' },
       { to: '/masters/blocks', label: 'Chặn lịch & Bảo trì cầu', icon: 'shield' },
-      { to: '/masters/reasons', label: 'Mã Lý do Hủy / Dời', icon: 'layers' }
+      { to: '/masters/reasons', label: 'Mã Lý do Hủy / Dời', icon: 'layers' },
+      { to: '/masters/channels', label: 'Kênh Đặt lịch & SLA', icon: 'grid' }
     ]
   },
   {
@@ -48,11 +57,12 @@ const NAV_GROUPS = [
 
 const TOP_TABS = [
   { to: '/', label: 'Tổng quan', match: (p) => p === '/' },
-  { to: '/appointments', label: 'Lịch hẹn & Điều phối', match: (p) => ['/appointments', '/dispatch', '/waitlist'].includes(p) },
-  { to: '/care', label: 'Chăm sóc KH', match: (p) => p === '/care' },
-  { to: '/masters/bays', label: 'Master Data (9)', match: (p) => p.startsWith('/masters/') },
+  { to: '/appointments', label: 'Điều phối', match: (p) => ['/appointments', '/dispatch', '/waitlist'].includes(p) },
+  { to: '/test-drives', label: 'Lái thử & Recall', match: (p) => ['/test-drives', '/recall-booking'].includes(p) },
+  { to: '/care', label: 'CSKH & ZNS', match: (p) => ['/care', '/notifications'].includes(p) },
+  { to: '/masters/bays', label: 'Master (12)', match: (p) => p.startsWith('/masters/') },
   { to: '/reports', label: 'Báo cáo BI', match: (p) => p === '/reports' },
-  { to: '/portal', label: 'Cổng Khách hàng', match: (p) => p === '/portal' }
+  { to: '/portal', label: 'Portal', match: (p) => p === '/portal' }
 ];
 
 function LoginModal({ notice, onClose, onSuccess }) {
@@ -296,18 +306,24 @@ export default function App() {
                 <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/test-drives" element={<TestDrivesPage onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/recall-booking" element={<RecallBookingPage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/waitlist" element={<WaitlistPage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
                 <Route path="/masters/bays" element={<MastersPage masterKey="bays" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/engineers" element={<MastersPage masterKey="engineers" onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/masters/shifts" element={<MastersPage masterKey="shifts" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/services" element={<MastersPage masterKey="services" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/dealers" element={<MastersPage masterKey="dealers" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/care-templates" element={<MastersPage masterKey="care-templates" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/advisors" element={<MastersPage masterKey="advisors" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/customers" element={<MastersPage masterKey="customers" onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/masters/vehicles" element={<MastersPage masterKey="vehicles" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/blocks" element={<MastersPage masterKey="blocks" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/masters/reasons" element={<MastersPage masterKey="reasons" onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/masters/channels" element={<MastersPage masterKey="channels" onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/reports" element={<BiReportsPage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="*" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
               </Routes>

@@ -41,6 +41,19 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
     }
   };
 
+  const handleDeposit = async (a) => {
+    const act = a.depositStatus === 'Held' ? 'Apply' : 'Hold';
+    const amt = act === 'Hold' ? Number(window.prompt(`Nhập tiền cọc cho ${a.code} (VND):`, String(a.depositAmount || 500000)) || 0) : a.depositAmount;
+    if (act === 'Hold' && amt <= 0) return;
+    try {
+      await api(`/api/appointments/${encodeURIComponent(a.code)}/deposit`, { method: 'POST', body: { action: act, amount: amt, note: 'Thu ngân quầy' } });
+      onToast(true, `Đã cập nhật tiền cọc ${a.code} (${act})`);
+      load();
+    } catch (e) {
+      if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
+    }
+  };
+
   return (
     <div className="card">
       <div className="card-header">
@@ -179,6 +192,9 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
                     )}
                     {!['Done', 'Cancelled', 'NoShow', 'Rescheduled'].includes(a.status) && (
                       <>
+                        <button type="button" className="btn xs ghost" onClick={() => handleDeposit(a)}>
+                          {a.depositStatus === 'Held' ? 'Cấn trừ cọc' : 'Thu cọc'}
+                        </button>
                         <button type="button" className="btn xs ghost" onClick={() => onOpenAction(a, 'reschedule')}>Dời</button>
                         <button type="button" className="btn xs danger" onClick={() => onOpenAction(a, 'cancel')}>Hủy</button>
                       </>

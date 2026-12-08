@@ -52,6 +52,14 @@ public record AddBayDto(
 
 public record CreateWaitlistDto(string CustomerName, string Phone, string? Plate, string? Vin, string? DealerCode, string? ServiceCode, string? ServiceType, DateTime DesiredDate, string? DesiredTimeRange, int Priority = 2, string? Note = null);
 public record PromoteWaitlistDto(DateTime PreferredAt, string? BayCode, string? Engineer, string? AdvisorName = null);
+public record EmergencyBayBreakdownDto(string BayCode, string Date, string MaintenanceStatus = "Broken", string? Reason = null);
+public record DepositActionDto(string Action, decimal Amount = 0m, string? Note = null); // Hold | Apply | Refund | Forfeit
+public record UpsertTestDriveVehicleDto(string Code, string DealerCode, string Model, string SpecName, string Plate, string FuelType = "Xăng", string Color = "Trắng", int OdoKm = 0, string Status = "Ready", bool Active = true);
+public record CreateTestDriveBookingDto(string VehicleCode, string CustomerName, string Phone, string? DriverLicenseNo, string AdvisorName, DateTime StartAt, int DurationMinutes = 60, string? Note = null);
+public record TestDriveTransitionDto(int? OdoKm = null, int? FeedbackRating = null, string? Note = null);
+public record CreateRecallCampaignDto(string CampaignCode, string Title, string ModelScope, string Severity = "Safety", int EstimatedMinutes = 60, string? PartsKitCode = null, DateTime? DueDate = null);
+public record BookRecallSlotDto(DateTime PreferredAt, string? DealerCode = null, string? BayCode = null, string? Engineer = null, string? Note = null);
+public record QueueProcessDto(bool BypassQuietHours = false, string? Note = null);
 
 public interface IBookingService
 {
@@ -96,6 +104,25 @@ public interface IBookingService
     Task<object?> PromoteWaitlistAsync(long id, PromoteWaitlistDto dto);
     Task<bool> CancelWaitlistAsync(long id);
     Task<object> ListAuditLogsAsync(string? entityCode = null, int page = 1, int pageSize = 25);
+
+    Task<object> EmergencyBayBreakdownAsync(EmergencyBayBreakdownDto dto);
+    Task<object?> UpdateDepositAsync(string code, DepositActionDto dto);
+
+    Task<object> ListTestDriveVehiclesAsync(string? dealer, string? q = null);
+    Task<object> UpsertTestDriveVehicleAsync(UpsertTestDriveVehicleDto dto);
+    Task<object> ListTestDriveBookingsAsync(string? status, string? dealer, string? q = null, int page = 1, int pageSize = 25);
+    Task<object> CreateTestDriveBookingAsync(CreateTestDriveBookingDto dto);
+    Task<object?> TransitionTestDriveAsync(string code, string action, TestDriveTransitionDto? dto = null);
+
+    Task<object> ListRecallCampaignsAsync();
+    Task<object> CreateRecallCampaignAsync(CreateRecallCampaignDto dto);
+    Task<object> ListRecallBookingsAsync(string? campaignCode, string? status, int page = 1, int pageSize = 25);
+    Task<object?> BookRecallSlotAsync(long itemId, BookRecallSlotDto dto);
+    Task<object?> CompleteRecallItemAsync(long itemId);
+
+    Task<object> ListNotificationsAsync(string? status, string? type, int page = 1, int pageSize = 25);
+    Task<object> GenerateDueNotificationsAsync();
+    Task<object?> ProcessNotificationAsync(long id, string action, QueueProcessDto? dto = null);
 }
 
 public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBookingService
@@ -1194,5 +1221,446 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var items = await q.OrderByDescending(l => l.CreatedAt)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
+    }
+
+    // ===== WAVE 2-3: BAY BREAKDOWN, DEPOSIT, TEST-DRIVE FLEET, RECALL BOOKING, SMS/ZNS QUEUE =====
+
+    public async Task<object> EmergencyBayBreakdownAsync(EmergencyBayBreakdownDto dto)
+    {
+        var bayCode = dto.BayCode.Trim().ToUpperInvariant();
+        var bay = await db.ServiceBays.FirstOrDefaultAsync(b => b.OrgId == Org && b.Code == bayCode)
+            ?? throw new InvalidOperationException($"Không tìm thấy khoang {bayCode}.");
+        var d = DateTime.TryParse(dto.Date, out var parsed) ? parsed.Date : DateTime.Today;
+
+        bay.MaintenanceStatus = dto.MaintenanceStatus is "Broken" or "Maintenance" ? dto.MaintenanceStatus : "Broken";
+        var activeAppts = await db.Appointments
+            .Where(a => a.OrgId == Org && a.BayCode == bayCode && a.PreferredAt.Date == d
+                        && a.Status != ApptStatus.Done && a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow && a.Status != ApptStatus.Rescheduled)
+            .ToListAsync();
+
+        var altBays = await db.ServiceBays.AsNoTracking()
+            .Where(b => b.OrgId == Org && b.Active && b.MaintenanceStatus == "Ready" && b.Code != bayCode && b.DealerCode == bay.DealerCode)
+            .OrderBy(b => b.BayType == bay.BayType ? 0 : 1).ThenBy(b => b.Code).ToListAsync();
+
+        var reassigned = new List<object>();
+        var unassignable = new List<object>();
+        foreach (var appt in activeAppts)
+        {
+            var end = PlannedEnd(appt);
+            string? targetBay = null;
+            foreach (var cand in altBays)
+            {
+                var busy = await db.Appointments.AsNoTracking()
+                    .Where(x => x.OrgId == Org && x.BayCode == cand.Code && x.PreferredAt.Date == d
+                                && x.Status != ApptStatus.Cancelled && x.Status != ApptStatus.NoShow && x.Status != ApptStatus.Rescheduled)
+                    .ToListAsync();
+                if (busy.Count(x => IntervalsOverlap(appt.PreferredAt, end, x.PreferredAt, PlannedEnd(x))) < Math.Max(1, cand.CapacityPerSlot))
+                {
+                    targetBay = cand.Code;
+                    break;
+                }
+            }
+            if (targetBay != null)
+            {
+                var oldBay = appt.BayCode;
+                appt.BayCode = targetBay;
+                AddAudit(appt.Code, "BayBreakdownReassign", appt.Status.ToString(), appt.Status.ToString(), "Điều phối Khẩn cấp", dto.Reason ?? "Sự cố cầu nâng", $"{oldBay} -> {targetBay}");
+                reassigned.Add(new { appt.Code, oldBay, newBay = targetBay });
+            }
+            else
+            {
+                unassignable.Add(new { appt.Code, appt.CustomerName, appt.PreferredAt });
+            }
+        }
+        await db.SaveChangesAsync();
+        return new { bayCode, bay.MaintenanceStatus, affected = activeAppts.Count, reassignedCount = reassigned.Count, unassignableCount = unassignable.Count, reassigned, unassignable };
+    }
+
+    public async Task<object?> UpdateDepositAsync(string code, DepositActionDto dto)
+    {
+        var a = await db.Appointments.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == code.Trim().ToUpperInvariant());
+        if (a is null) return null;
+        var prev = a.DepositStatus;
+        switch (dto.Action.Trim().ToLowerInvariant())
+        {
+            case "hold":
+                a.DepositAmount = dto.Amount > 0 ? dto.Amount : (a.DepositAmount > 0 ? a.DepositAmount : 500_000m);
+                a.DepositStatus = "Held";
+                break;
+            case "apply":
+                a.DepositStatus = "Applied";
+                break;
+            case "refund":
+                a.DepositStatus = "Refunded";
+                break;
+            case "forfeit":
+                a.DepositStatus = "Forfeited";
+                break;
+            default:
+                throw new InvalidOperationException("Action hợp lệ: Hold | Apply | Refund | Forfeit");
+        }
+        AddAudit(a.Code, $"Deposit:{a.DepositStatus}", prev, a.DepositStatus, "Thu ngân Xưởng", dto.Note, $"Số tiền: {a.DepositAmount:N0} đ");
+        await db.SaveChangesAsync();
+        return new { a.Code, a.DepositAmount, a.DepositStatus };
+    }
+
+    public async Task<object> ListTestDriveVehiclesAsync(string? dealer, string? q = null)
+    {
+        var query = db.TestDriveVehicles.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(x => x.DealerCode == dealer.Trim());
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(x => x.Code.ToLower().Contains(k) || x.Model.ToLower().Contains(k) || x.Plate.ToLower().Contains(k));
+        }
+        var items = await query.OrderBy(x => x.Code).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> UpsertTestDriveVehicleAsync(UpsertTestDriveVehicleDto dto)
+    {
+        var code = dto.Code.Trim().ToUpperInvariant();
+        var v = await db.TestDriveVehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == code);
+        if (v is null) { v = new TestDriveVehicle { OrgId = Org, Code = code }; db.TestDriveVehicles.Add(v); }
+        v.DealerCode = dto.DealerCode.Trim();
+        v.Model = dto.Model.Trim();
+        v.SpecName = dto.SpecName.Trim();
+        v.Plate = dto.Plate.Trim().ToUpperInvariant();
+        v.FuelType = dto.FuelType;
+        v.Color = dto.Color;
+        v.OdoKm = Math.Max(0, dto.OdoKm);
+        v.Status = dto.Status;
+        v.Active = dto.Active;
+        await db.SaveChangesAsync();
+        return v;
+    }
+
+    public async Task<object> ListTestDriveBookingsAsync(string? status, string? dealer, string? q = null, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var query = db.TestDriveBookings.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status.Trim());
+        if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(x => x.DealerCode == dealer.Trim());
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(x => x.Code.ToLower().Contains(k) || x.CustomerName.ToLower().Contains(k) || x.Phone.Contains(k) || x.Model.ToLower().Contains(k));
+        }
+        var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await query.OrderByDescending(x => x.StartAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
+    }
+
+    public async Task<object> CreateTestDriveBookingAsync(CreateTestDriveBookingDto dto)
+    {
+        var vCode = dto.VehicleCode.Trim().ToUpperInvariant();
+        var veh = await db.TestDriveVehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == vCode && x.Active)
+            ?? throw new InvalidOperationException($"Không tìm thấy xe lái thử {vCode} hoặc xe đang tạm khóa.");
+        if (veh.Status == "Maintenance")
+            throw new InvalidOperationException($"Xe lái thử {vCode} ({veh.Plate}) đang bảo trì.");
+
+        var endAt = dto.StartAt.AddMinutes(Math.Clamp(dto.DurationMinutes, 20, 180));
+        var sameDay = await db.TestDriveBookings.AsNoTracking()
+            .Where(b => b.OrgId == Org && b.VehicleCode == vCode && b.StartAt.Date == dto.StartAt.Date
+                        && (b.Status == "Scheduled" || b.Status == "Confirmed" || b.Status == "InProgress"))
+            .ToListAsync();
+        if (sameDay.Any(b => IntervalsOverlap(dto.StartAt, endAt, b.StartAt, b.EndAt)))
+            throw new InvalidOperationException($"Xe lái thử {vCode} đã trùng lịch trong khung {dto.StartAt:HH:mm}–{endAt:HH:mm}.");
+
+        var booking = new TestDriveBooking
+        {
+            OrgId = Org,
+            Code = "TD" + DateTime.Now.ToString("yyMMddHHmm") + Random.Shared.Next(10, 99),
+            VehicleCode = vCode,
+            Model = veh.Model,
+            DealerCode = veh.DealerCode,
+            CustomerName = dto.CustomerName.Trim(),
+            Phone = dto.Phone.Trim(),
+            DriverLicenseNo = dto.DriverLicenseNo?.Trim(),
+            AdvisorName = string.IsNullOrWhiteSpace(dto.AdvisorName) ? "TVBH Showroom" : dto.AdvisorName.Trim(),
+            StartAt = dto.StartAt,
+            EndAt = endAt,
+            StartOdoKm = veh.OdoKm,
+            Status = "Confirmed",
+            Note = dto.Note?.Trim()
+        };
+        db.TestDriveBookings.Add(booking);
+        await db.SaveChangesAsync();
+        return booking;
+    }
+
+    public async Task<object?> TransitionTestDriveAsync(string code, string action, TestDriveTransitionDto? dto = null)
+    {
+        var key = code.Trim().ToUpperInvariant();
+        var b = await db.TestDriveBookings.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == key);
+        if (b is null) return null;
+        var veh = await db.TestDriveVehicles.FirstOrDefaultAsync(v => v.OrgId == Org && v.Code == b.VehicleCode);
+
+        switch (action.ToLowerInvariant())
+        {
+            case "confirm" when b.Status == "Scheduled":
+                b.Status = "Confirmed";
+                break;
+            case "start" when b.Status is "Scheduled" or "Confirmed":
+                b.Status = "InProgress";
+                b.StartOdoKm = dto?.OdoKm ?? veh?.OdoKm ?? b.StartOdoKm;
+                if (veh != null) veh.Status = "OnDrive";
+                break;
+            case "complete" when b.Status is "Confirmed" or "InProgress":
+                if (dto?.OdoKm.HasValue == true && b.StartOdoKm.HasValue && dto.OdoKm.Value < b.StartOdoKm.Value)
+                    throw new InvalidOperationException("ODO trả xe lái thử không được nhỏ hơn ODO lúc xuất xe.");
+                b.Status = "Completed";
+                b.EndOdoKm = dto?.OdoKm ?? (b.StartOdoKm ?? 0) + 12;
+                b.FeedbackRating = dto?.FeedbackRating ?? 5;
+                if (!string.IsNullOrWhiteSpace(dto?.Note)) b.Note = dto.Note.Trim();
+                if (veh != null)
+                {
+                    veh.Status = "Ready";
+                    if (b.EndOdoKm.HasValue && b.EndOdoKm.Value > veh.OdoKm) veh.OdoKm = b.EndOdoKm.Value;
+                }
+                break;
+            case "cancel" or "noshow" when b.Status is "Scheduled" or "Confirmed":
+                b.Status = action.Equals("noshow", StringComparison.OrdinalIgnoreCase) ? "NoShow" : "Cancelled";
+                if (!string.IsNullOrWhiteSpace(dto?.Note)) b.Note = dto.Note.Trim();
+                if (veh != null && veh.Status == "OnDrive") veh.Status = "Ready";
+                break;
+            default:
+                return null;
+        }
+        await db.SaveChangesAsync();
+        return b;
+    }
+
+    public async Task<object> ListRecallCampaignsAsync()
+    {
+        var campaigns = await db.ServiceRecallCampaigns.AsNoTracking().Where(c => c.OrgId == Org).OrderByDescending(c => c.CreatedAt).ToListAsync();
+        var items = await db.RecallBookingItems.AsNoTracking().Where(i => i.OrgId == Org).ToListAsync();
+        return new
+        {
+            count = campaigns.Count,
+            items = campaigns.Select(c => new
+            {
+                c.Id, c.CampaignCode, c.Title, c.ModelScope, c.Severity, c.EstimatedMinutes, c.PartsKitCode, c.Status, c.DueDate,
+                affectedCount = Math.Max(c.AffectedCount, items.Count(x => x.CampaignCode == c.CampaignCode)),
+                bookedCount = items.Count(x => x.CampaignCode == c.CampaignCode && x.Status == "Booked"),
+                completedCount = items.Count(x => x.CampaignCode == c.CampaignCode && x.Status == "Completed")
+            })
+        };
+    }
+
+    public async Task<object> CreateRecallCampaignAsync(CreateRecallCampaignDto dto)
+    {
+        var code = dto.CampaignCode.Trim().ToUpperInvariant();
+        if (await db.ServiceRecallCampaigns.AnyAsync(c => c.OrgId == Org && c.CampaignCode == code))
+            throw new InvalidOperationException($"Chiến dịch triệu hồi {code} đã tồn tại.");
+        var camp = new ServiceRecallCampaign
+        {
+            OrgId = Org,
+            CampaignCode = code,
+            Title = dto.Title.Trim(),
+            ModelScope = dto.ModelScope.Trim(),
+            Severity = dto.Severity,
+            EstimatedMinutes = Math.Clamp(dto.EstimatedMinutes, 15, 480),
+            PartsKitCode = dto.PartsKitCode?.Trim(),
+            DueDate = dto.DueDate ?? DateTime.Today.AddDays(30)
+        };
+        db.ServiceRecallCampaigns.Add(camp);
+
+        // Auto-match existing customer vehicles
+        var matchingVehicles = await db.CustomerVehicles.Where(v => v.OrgId == Org && (dto.ModelScope == "ALL" || v.Model.Contains(dto.ModelScope))).ToListAsync();
+        foreach (var v in matchingVehicles)
+        {
+            v.ActiveRecallCode = code;
+            db.RecallBookingItems.Add(new RecallBookingItem
+            {
+                OrgId = Org,
+                CampaignCode = code,
+                Vin = v.Vin,
+                CustomerName = v.FullName,
+                Phone = v.Phone,
+                Plate = v.Plate,
+                Status = "PendingContact"
+            });
+        }
+        camp.AffectedCount = matchingVehicles.Count;
+        await db.SaveChangesAsync();
+        return camp;
+    }
+
+    public async Task<object> ListRecallBookingsAsync(string? campaignCode, string? status, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var q = db.RecallBookingItems.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(campaignCode)) q = q.Where(x => x.CampaignCode == campaignCode.Trim().ToUpperInvariant());
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status.Trim());
+        var total = await q.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await q.OrderBy(x => x.Status).ThenBy(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new { count = items.Count, total, page, pageSize, totalPages, items };
+    }
+
+    public async Task<object?> BookRecallSlotAsync(long itemId, BookRecallSlotDto dto)
+    {
+        var item = await db.RecallBookingItems.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == itemId);
+        if (item is null || item.Status == "Completed") return null;
+        var camp = await db.ServiceRecallCampaigns.FirstOrDefaultAsync(c => c.OrgId == Org && c.CampaignCode == item.CampaignCode);
+        var bookRes = await BookAsync(new BookDto(
+            item.CustomerName, item.Phone, item.Vin, item.Plate,
+            $"Triệu hồi: {item.CampaignCode} ({camp?.Title ?? "Chiến dịch hãng"})",
+            dto.PreferredAt, dto.DealerCode ?? item.DealerCode,
+            $"Đặt lịch chiến dịch triệu hồi {item.CampaignCode}. {dto.Note}".Trim(),
+            BayCode: dto.BayCode, EstimatedMinutes: camp?.EstimatedMinutes ?? 60, EstimatedCost: 0m,
+            ServiceCode: "RECALL-SVC", ChannelCode: "CareConvert"));
+
+        var json = JsonSerializer.SerializeToElement(bookRes);
+        var apptCode = json.GetProperty("Code").GetString()!;
+        await ConfirmAsync(apptCode, new ConfirmDto(dto.Engineer, dto.BayCode));
+
+        item.AppointmentCode = apptCode;
+        item.Status = "Booked";
+        item.BookedAt = DateTime.Now;
+        item.DealerCode = dto.DealerCode ?? item.DealerCode;
+        if (camp != null) camp.BookedCount++;
+        await db.SaveChangesAsync();
+        return new { item.Id, item.CampaignCode, item.Vin, item.Status, appointmentCode = apptCode };
+    }
+
+    public async Task<object?> CompleteRecallItemAsync(long itemId)
+    {
+        var item = await db.RecallBookingItems.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == itemId);
+        if (item is null || item.Status == "Completed") return null;
+        item.Status = "Completed";
+        item.CompletedAt = DateTime.Now;
+        var camp = await db.ServiceRecallCampaigns.FirstOrDefaultAsync(c => c.OrgId == Org && c.CampaignCode == item.CampaignCode);
+        if (camp != null)
+        {
+            camp.CompletedCount++;
+            var openRemaining = await db.RecallBookingItems.CountAsync(x => x.OrgId == Org && x.CampaignCode == item.CampaignCode && x.Status != "Completed" && x.Id != item.Id);
+            if (openRemaining == 0) camp.Status = "Closed";
+        }
+        await db.SaveChangesAsync();
+        return item;
+    }
+
+    public async Task<object> ListNotificationsAsync(string? status, string? type, int page = 1, int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = pageSize is 15 or 25 or 50 ? pageSize : 25;
+        var q = db.NotificationQueueItems.AsNoTracking().Where(n => n.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(n => n.Status == status.Trim());
+        if (!string.IsNullOrWhiteSpace(type)) q = q.Where(n => n.NotificationType == type.Trim());
+        var total = await q.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var items = await q.OrderByDescending(n => n.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var summary = new
+        {
+            queued = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && n.Status == "Queued"),
+            sent = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && n.Status == "Sent"),
+            failed = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && n.Status == "Failed")
+        };
+        return new { count = items.Count, total, page, pageSize, totalPages, summary, items };
+    }
+
+    public async Task<object> GenerateDueNotificationsAsync()
+    {
+        var now = DateTime.Now;
+        var horizon = now.AddHours(28);
+        var confirmed = await db.Appointments.AsNoTracking()
+            .Where(a => a.OrgId == Org && a.Status == ApptStatus.Confirmed && a.PreferredAt >= now.AddMinutes(-30) && a.PreferredAt <= horizon)
+            .ToListAsync();
+
+        var existingRefs = (await db.NotificationQueueItems.AsNoTracking()
+            .Where(n => n.OrgId == Org)
+            .Select(n => new { n.RefEntityCode, n.NotificationType })
+            .ToListAsync())
+            .Select(x => $"{x.RefEntityCode}|{x.NotificationType}").ToHashSet();
+
+        int added = 0;
+        foreach (var a in confirmed)
+        {
+            var type = (a.PreferredAt - now).TotalHours <= 3 ? "T-2h" : "T-24h";
+            if (!a.ConsentAccepted || existingRefs.Contains($"{a.Code}|{type}")) continue;
+            db.NotificationQueueItems.Add(new NotificationQueueItem
+            {
+                OrgId = Org,
+                Code = "NTF" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(10, 99),
+                Channel = "ZNS",
+                NotificationType = type,
+                RecipientName = a.CustomerName,
+                Phone = a.Phone,
+                RefEntityCode = a.Code,
+                DealerCode = a.DealerCode,
+                TemplateCode = type == "T-2h" ? "ZNS-REMIND-2H" : "ZNS-REMIND-24H",
+                PayloadText = $"Nhắc lịch hẹn {a.Code} ({a.Plate ?? "Ô tô"}) lúc {a.PreferredAt:HH:mm dd/MM} cho dịch vụ {a.ServiceType}.",
+                ScheduledAt = now,
+                Status = "Queued"
+            });
+            existingRefs.Add($"{a.Code}|{type}");
+            added++;
+        }
+
+        var dueCare = await db.CareReminders.AsNoTracking()
+            .Where(c => c.OrgId == Org && (c.Status == "Pending" || c.Status == "Due") && c.DueDate <= DateTime.Today.AddDays(7))
+            .Take(20).ToListAsync();
+        foreach (var c in dueCare)
+        {
+            var refKey = c.RuleCode ?? $"CARE-{c.Id}";
+            if (existingRefs.Contains($"{refKey}|CareReminder")) continue;
+            db.NotificationQueueItems.Add(new NotificationQueueItem
+            {
+                OrgId = Org,
+                Code = "NTF" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(10, 99),
+                Channel = "ZNS",
+                NotificationType = "CareReminder",
+                RecipientName = c.CustomerName,
+                Phone = c.Phone,
+                RefEntityCode = refKey,
+                DealerCode = c.DealerCode,
+                TemplateCode = "ZNS-CARE-DUE",
+                PayloadText = $"Xe {c.Plate ?? ""} sắp đến hạn {c.CareType} ({c.DueDate:dd/MM/yyyy}). Đặt lịch ngay qua Zalo/Portal.",
+                ScheduledAt = now,
+                Status = "Queued"
+            });
+            existingRefs.Add($"{refKey}|CareReminder");
+            added++;
+        }
+
+        await db.SaveChangesAsync();
+        return new { generated = added };
+    }
+
+    public async Task<object?> ProcessNotificationAsync(long id, string action, QueueProcessDto? dto = null)
+    {
+        var item = await db.NotificationQueueItems.FirstOrDefaultAsync(n => n.OrgId == Org && n.Id == id);
+        if (item is null) return null;
+        var now = DateTime.Now;
+        var act = action.Trim().ToLowerInvariant();
+        if (act == "cancel")
+        {
+            item.Status = "Cancelled";
+            await db.SaveChangesAsync();
+            return item;
+        }
+        if (act == "send" || act == "retry")
+        {
+            var inQuietHours = now.TimeOfDay < TimeSpan.FromMinutes(7 * 60 + 30) || now.TimeOfDay > TimeSpan.FromMinutes(20 * 60 + 30);
+            if (inQuietHours && !(dto?.BypassQuietHours ?? false))
+            {
+                item.Status = "SkippedQuietHours";
+                item.ErrorMessage = "Ngoài khung giờ gửi NĐ 91/2020 (07:30–20:30). Bật Override nếu tin khẩn cấp.";
+                await db.SaveChangesAsync();
+                return item;
+            }
+            item.Status = "Sent";
+            item.SentAt = now;
+            item.RetryCount += act == "retry" ? 1 : 0;
+            item.ErrorMessage = null;
+            await db.SaveChangesAsync();
+            return item;
+        }
+        return null;
     }
 }

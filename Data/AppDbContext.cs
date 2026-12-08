@@ -21,6 +21,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
     public DbSet<ReasonCode> ReasonCodes => Set<ReasonCode>();
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
     public DbSet<BookingAuditLog> BookingAuditLogs => Set<BookingAuditLog>();
+    public DbSet<BookingChannel> BookingChannels => Set<BookingChannel>();
+    public DbSet<TestDriveVehicle> TestDriveVehicles => Set<TestDriveVehicle>();
+    public DbSet<TestDriveBooking> TestDriveBookings => Set<TestDriveBooking>();
+    public DbSet<ServiceRecallCampaign> ServiceRecallCampaigns => Set<ServiceRecallCampaign>();
+    public DbSet<RecallBookingItem> RecallBookingItems => Set<RecallBookingItem>();
+    public DbSet<NotificationQueueItem> NotificationQueueItems => Set<NotificationQueueItem>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -38,5 +44,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
         b.Entity<CalendarBlock>().HasIndex(x => new { x.OrgId, x.BlockCode }).IsUnique();
         b.Entity<ReasonCode>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
         b.Entity<WaitlistEntry>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<BookingChannel>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<TestDriveVehicle>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<TestDriveBooking>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<ServiceRecallCampaign>().HasIndex(x => new { x.OrgId, x.CampaignCode }).IsUnique();
+        b.Entity<NotificationQueueItem>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
     }
 }

@@ -306,6 +306,100 @@ const MASTER_CONFIGS = {
       { key: 'requireManagerApproval', label: 'Cần Quản đốc duyệt', type: 'checkbox', default: false },
       { key: 'active', label: 'Đang áp dụng', type: 'checkbox', default: true }
     ]
+  },
+  shifts: {
+    title: 'Lịch làm việc & Ca trực Kỹ thuật viên (Technician Shifts)',
+    subtitle: 'Quản lý ca làm việc, giờ nghỉ trưa, phép năm/đào tạo và khoang phân công trong ngày',
+    apiList: '/api/v1/masters/shifts',
+    apiSave: '/api/v1/masters/shifts',
+    apiDelete: (row) => `/api/v1/masters/shifts/${row.id}`,
+    keyField: 'id',
+    columns: [
+      { key: 'workDate', label: 'Ngày trực', render: (v) => fmtDate(v) },
+      { key: 'dealerCode', label: 'Chi nhánh' },
+      { key: 'engineerCode', label: 'Mã KTV', mono: true },
+      { key: 'engineerName', label: 'Họ tên KTV' },
+      { key: 'shiftCode', label: 'Ca trực' },
+      { key: 'startTime', label: 'Giờ làm', render: (v, r) => `${v} - ${r.endTime}` },
+      { key: 'breakStart', label: 'Nghỉ trưa', render: (v, r) => `${v} - ${r.breakEnd}` },
+      { key: 'shiftStatus', label: 'Tình trạng' },
+      { key: 'overrideBayCode', label: 'Khoang gán', mono: true }
+    ],
+    fields: [
+      { key: 'workDate', label: 'Ngày làm việc *', type: 'date', default: new Date().toISOString().slice(0, 10) },
+      { key: 'dealerCode', label: 'Chi nhánh', default: 'VN001' },
+      { key: 'engineerCode', label: 'Mã KTV *', required: true },
+      { key: 'engineerName', label: 'Họ tên KTV *', required: true },
+      { key: 'shiftCode', label: 'Ca làm việc', type: 'select', options: ['Hành chính', 'Sáng', 'Chiều', 'Tăng ca'], default: 'Hành chính' },
+      { key: 'startTime', label: 'Giờ vào ca', default: '07:30' },
+      { key: 'endTime', label: 'Giờ tan ca', default: '17:30' },
+      { key: 'breakStart', label: 'Nghỉ trưa từ', default: '12:00' },
+      { key: 'breakEnd', label: 'Nghỉ trưa đến', default: '13:00' },
+      { key: 'shiftStatus', label: 'Trạng thái ca', type: 'select', options: ['Working', 'AnnualLeave', 'Sick', 'Training'], default: 'Working' },
+      { key: 'overrideBayCode', label: 'Khoang ưu tiên' },
+      { key: 'note', label: 'Ghi chú' }
+    ]
+  },
+  vehicles: {
+    title: 'Hồ sơ Phương tiện, Số khung VIN, Bảo hành & Recall',
+    subtitle: 'Quản lý danh mục xe theo Biển số / VIN, số km gần nhất, hạn bảo hành/bảo hiểm & chiến dịch triệu hồi',
+    apiList: '/api/v1/masters/customers',
+    apiSave: '/api/v1/masters/customers',
+    apiDelete: (row) => `/api/v1/masters/customers/${encodeURIComponent(row.customerCode)}`,
+    keyField: 'customerCode',
+    columns: [
+      { key: 'plate', label: 'Biển số', mono: true },
+      { key: 'vin', label: 'Số khung VIN', mono: true },
+      { key: 'brand', label: 'Hãng xe' },
+      { key: 'model', label: 'Dòng xe' },
+      { key: 'modelYear', label: 'Đời xe', num: true },
+      { key: 'fuelType', label: 'Nhiên liệu' },
+      { key: 'odometerLast', label: 'ODO (km)', num: true },
+      { key: 'fullName', label: 'Chủ sở hữu' },
+      { key: 'activeRecallCode', label: 'Recall mở', mono: true }
+    ],
+    fields: [
+      { key: 'customerCode', label: 'Mã hồ sơ *', required: true, editLocked: true },
+      { key: 'plate', label: 'Biển số *', required: true },
+      { key: 'vin', label: 'Số khung VIN *', required: true },
+      { key: 'brand', label: 'Hãng xe', default: 'Hyundai' },
+      { key: 'model', label: 'Dòng xe *', required: true },
+      { key: 'modelYear', label: 'Năm sản xuất', type: 'number', default: 2024 },
+      { key: 'fuelType', label: 'Nhiên liệu', type: 'select', options: ['Xăng', 'Dầu', 'Hybrid', 'EV'], default: 'Xăng' },
+      { key: 'odometerLast', label: 'Số km hiện tại', type: 'number', default: 10000 },
+      { key: 'fullName', label: 'Chủ sở hữu *', required: true },
+      { key: 'phone', label: 'SĐT chủ xe *', required: true },
+      { key: 'activeRecallCode', label: 'Mã Recall đang mở' },
+      { key: 'active', label: 'Đang theo dõi', type: 'checkbox', default: true }
+    ]
+  },
+  channels: {
+    title: 'Kênh Đặt lịch & Quy tắc SLA Tiếp nhận (Booking Channels)',
+    subtitle: 'Cấu hình quy tắc Portal, Zalo Mini App, Hotline, Walk-In, thời gian đặt trước tối thiểu & OTP',
+    apiList: '/api/v1/masters/channels',
+    apiSave: '/api/v1/masters/channels',
+    apiDelete: (row) => `/api/v1/masters/channels/${encodeURIComponent(row.code)}`,
+    keyField: 'code',
+    columns: [
+      { key: 'code', label: 'Mã kênh', mono: true },
+      { key: 'name', label: 'Tên kênh đặt lịch' },
+      { key: 'channelType', label: 'Loại kênh' },
+      { key: 'autoConfirmEnabled', label: 'Tự động xác nhận', render: (v) => (v ? 'Có' : 'Thủ công') },
+      { key: 'minLeadTimeMinutes', label: 'Đặt trước tối thiểu (p)', num: true },
+      { key: 'maxAdvanceDays', label: 'Đặt trước tối đa (ngày)', num: true },
+      { key: 'requirePhoneOtp', label: 'Xác thực OTP', render: (v) => (v ? 'Có' : 'Không') },
+      { key: 'active', label: 'Trạng thái', render: (v) => (v ? 'Hoạt động' : 'Tạm tắt') }
+    ],
+    fields: [
+      { key: 'code', label: 'Mã kênh *', required: true, editLocked: true },
+      { key: 'name', label: 'Tên kênh *', required: true },
+      { key: 'channelType', label: 'Phân loại', type: 'select', options: ['Online', 'Messaging', 'Voice', 'WalkIn'], default: 'Online' },
+      { key: 'minLeadTimeMinutes', label: 'Lead time tối thiểu (phút)', type: 'number', default: 120 },
+      { key: 'maxAdvanceDays', label: 'Đặt trước tối đa (ngày)', type: 'number', default: 30 },
+      { key: 'autoConfirmEnabled', label: 'Cho phép tự xác nhận', type: 'checkbox', default: true },
+      { key: 'requirePhoneOtp', label: 'Yêu cầu OTP SĐT', type: 'checkbox', default: false },
+      { key: 'active', label: 'Đang kích hoạt', type: 'checkbox', default: true }
+    ]
   }
 };
 

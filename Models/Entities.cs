@@ -373,3 +373,118 @@ public sealed class Appointment
     public string? QcPassedBy { get; set; }
     public int ReworkCount { get; set; }
 }
+
+// ===== WAVE 2-3 ENTITIES: CHANNELS, TEST-DRIVE FLEET, RECALL BOOKING, SMS/ZNS REMINDER QUEUE =====
+
+/// <summary>Kênh tiếp nhận đặt lịch dịch vụ (Portal, Zalo Mini App, Hotline, Walk-in...).</summary>
+public sealed class BookingChannel
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string ChannelType { get; set; } = "Online"; // Online | Messaging | Voice | WalkIn
+    public bool AutoConfirmEnabled { get; set; } = true;
+    public int MinLeadTimeMinutes { get; set; } = 120;
+    public int MaxAdvanceDays { get; set; } = 30;
+    public bool RequirePhoneOtp { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Xe lái thử (Demo / Test-Drive Fleet) theo chi nhánh.</summary>
+public sealed class TestDriveVehicle
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string Model { get; set; } = "";
+    public string SpecName { get; set; } = "";
+    public string Plate { get; set; } = "";
+    public string FuelType { get; set; } = "Xăng";
+    public string Color { get; set; } = "Trắng";
+    public int OdoKm { get; set; }
+    public string Status { get; set; } = "Ready"; // Ready | OnDrive | Maintenance
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Lịch đặt lái thử xe (Test-Drive Booking) gắn Tư vấn bán hàng & xe Demo.</summary>
+public sealed class TestDriveBooking
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string VehicleCode { get; set; } = "";
+    public string Model { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? DriverLicenseNo { get; set; }
+    public string AdvisorName { get; set; } = "";
+    public DateTime StartAt { get; set; }
+    public DateTime EndAt { get; set; }
+    public int? StartOdoKm { get; set; }
+    public int? EndOdoKm { get; set; }
+    public int? FeedbackRating { get; set; }
+    public string Status { get; set; } = "Scheduled"; // Scheduled | Confirmed | InProgress | Completed | Cancelled | NoShow
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Chiến dịch Triệu hồi tại Xưởng dịch vụ (Recall Campaign).</summary>
+public sealed class ServiceRecallCampaign
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string ModelScope { get; set; } = "";
+    public string Severity { get; set; } = "Safety"; // Safety | ServiceAction
+    public int EstimatedMinutes { get; set; } = 60;
+    public string? PartsKitCode { get; set; }
+    public int AffectedCount { get; set; }
+    public int BookedCount { get; set; }
+    public int CompletedCount { get; set; }
+    public string Status { get; set; } = "Open"; // Open | Closed
+    public DateTime? DueDate { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Danh sách xe/VIN cần triệu hồi đặt lịch xưởng.</summary>
+public sealed class RecallBookingItem
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string Vin { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Plate { get; set; }
+    public string DealerCode { get; set; } = "VN001";
+    public string? AppointmentCode { get; set; }
+    public string Status { get; set; } = "PendingContact"; // PendingContact | Booked | Completed
+    public DateTime? BookedAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
+}
+
+/// <summary>Hàng đợi tin nhắn SMS / Zalo ZNS nhắc lịch & CSKH (tuân thủ NĐ 91/2020 & NĐ 13/2023).</summary>
+public sealed class NotificationQueueItem
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Channel { get; set; } = "ZNS"; // ZNS | SMS | Call
+    public string NotificationType { get; set; } = "T-24h"; // T-24h | T-2h | CareReminder | WaitlistOffer | RecallAlert | ReadyPickup
+    public string RecipientName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string RefEntityCode { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string? TemplateCode { get; set; }
+    public string PayloadText { get; set; } = "";
+    public DateTime ScheduledAt { get; set; } = DateTime.Now;
+    public DateTime? SentAt { get; set; }
+    public int RetryCount { get; set; }
+    public string Status { get; set; } = "Queued"; // Queued | Sent | Failed | SkippedQuietHours | Cancelled
+    public string? ErrorMessage { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
