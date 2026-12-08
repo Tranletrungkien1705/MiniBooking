@@ -808,9 +808,18 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             .Select(g => new { hour = $"{g.Key:00}:00", count = g.Count() }).ToList();
         int CountOf(ApptStatus st) => byStatus.FirstOrDefault(x => x.s == st)?.c ?? 0;
 
+        var total = await q.CountAsync();
+        var doneCnt = CountOf(ApptStatus.Done);
+        var noShowCnt = CountOf(ApptStatus.NoShow);
+        var arrivedCnt = doneCnt + CountOf(ApptStatus.CheckedIn) + CountOf(ApptStatus.AssignedBayAndTech) + CountOf(ApptStatus.InService) + CountOf(ApptStatus.QualityCheck) + CountOf(ApptStatus.ReadyForPickup);
+        var showUpDenom = arrivedCnt + noShowCnt;
+        var showUpRatePct = showUpDenom > 0 ? Math.Round(arrivedCnt * 100.0 / showUpDenom, 1) : 100.0;
+        var now = DateTime.Now;
+        var latePending = await q.CountAsync(a => (a.Status == ApptStatus.Requested || a.Status == ApptStatus.Confirmed) && a.PreferredAt < now);
+
         return new
         {
-            total = await q.CountAsync(),
+            total,
             requested = CountOf(ApptStatus.Requested),
             confirmed = CountOf(ApptStatus.Confirmed),
             checkedIn = CountOf(ApptStatus.CheckedIn),
@@ -818,9 +827,14 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             inService = CountOf(ApptStatus.InService),
             qualityCheck = CountOf(ApptStatus.QualityCheck),
             readyForPickup = CountOf(ApptStatus.ReadyForPickup),
-            done = CountOf(ApptStatus.Done),
+            done = doneCnt,
             cancelled = CountOf(ApptStatus.Cancelled),
-            noShow = CountOf(ApptStatus.NoShow),
+            noShow = noShowCnt,
+            latePending,
+            showUpRatePct,
+            testDrivesOpen = await db.TestDriveBookings.CountAsync(t => t.OrgId == Org && (t.Status == "Scheduled" || t.Status == "Confirmed" || t.Status == "InProgress")),
+            notificationsQueued = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && (n.Status == "Queued" || n.Status == "Failed")),
+            recallPending = await db.RecallBookingItems.CountAsync(r => r.OrgId == Org && r.Status != "Completed"),
             waitlisted = await db.WaitlistEntries.CountAsync(w => w.OrgId == Org && w.Status == "Waiting"),
             baysActive = await db.ServiceBays.CountAsync(b => b.OrgId == Org && b.Active),
             engineersActive = await db.Engineers.CountAsync(e => e.OrgId == Org && e.Active),

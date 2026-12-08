@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { api, fmtDate, fmtDT } from '../api';
 import { Icon, Modal, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
 
-export default function WaitlistPage({ onToast, refreshKey }) {
+export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refreshKey }) {
   const [waitlist, setWaitlist] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
+  const [noShowList, setNoShowList] = useState([]);
+  const [lateList, setLateList] = useState([]);
   const [audits, setAudits] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -26,16 +28,43 @@ export default function WaitlistPage({ onToast, refreshKey }) {
 
   const load = async () => {
     try {
-      const [w, a, b, e] = await Promise.all([
+      const [w, a, b, e, nsRes, reqRes, confRes] = await Promise.all([
         api(`/api/v1/waitlist?page=${page}&pageSize=${pageSize}${status ? `&status=${status}` : ''}`),
         api('/api/v1/audit-logs?page=1&pageSize=15'),
         api('/api/bays?pageSize=50'),
-        api('/api/engineers?pageSize=50')
+        api('/api/engineers?pageSize=50'),
+        api('/api/appointments?status=NoShow&page=1&pageSize=25').catch(() => ({ items: [] })),
+        api('/api/appointments?status=Requested&page=1&pageSize=25').catch(() => ({ items: [] })),
+        api('/api/appointments?status=Confirmed&page=1&pageSize=25').catch(() => ({ items: [] }))
       ]);
       setWaitlist(w);
       setAudits(a);
       setBays(b.items || []);
       setEngineers(e.items || []);
+      setNoShowList(nsRes.items || []);
+      const nowMs = Date.now();
+      const overdue = [...(reqRes.items || []), ...(confRes.items || [])].filter((x) => new Date(x.preferredAt).getTime() < nowMs);
+      setLateList(overdue);
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
+  const markNoShow = async (code) => {
+    try {
+      await api(`/api/appointments/${encodeURIComponent(code)}/cancel?noShow=true&reason=${encodeURIComponent('Khách trễ hẹn / Không đến (No-Show)')}`, { method: 'POST', body: {} });
+      onToast(true, `Đã chuyển ${code} sang trạng thái No-Show & nhả slot khoang.`);
+      load();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
+    }
+  };
+
+  const reopenNoShow = async (code) => {
+    try {
+      await api(`/api/appointments/${encodeURIComponent(code)}/reopen`, { method: 'POST', body: { reason: 'Khách liên hệ quay lại đặt lịch mới' } });
+      onToast(true, `Đã mở lại lịch ${code}`);
+      load();
     } catch (err) {
       if (err.message !== 'AUTH_REQUIRED') onToast(false, err.message);
     }
@@ -79,6 +108,68 @@ export default function WaitlistPage({ onToast, refreshKey }) {
 
   return (
     <div>
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title">B5 · Xử lý Trễ hẹn, No-Show &amp; Giải phóng Slot Khoang ({lateList.length} trễ · {noShowList.length} No-Show)</h3>
+            <div className="muted">Chủ động chuyển No-Show để nhả khoang, dời lịch khách trễ hoặc lấp slot trống từ Hàng chờ Waitlist</div>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã hẹn</th>
+                <th>Khách hàng / SĐT</th>
+                <th>Dịch vụ / Khoang</th>
+                <th>Giờ hẹn</th>
+                <th>Tình trạng</th>
+                <th>Xử lý Điều phối</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lateList.length === 0 && noShowList.length === 0 && (
+                <tr><td colSpan={6} className="muted">Hiện không có lịch trễ hẹn hay No-Show cần xử lý.</td></tr>
+              )}
+              {lateList.map((a) => (
+                <tr key={`late-${a.code}`}>
+                  <td className="mono" style={{ cursor: 'pointer' }} onClick={() => onOpenDetail?.(a.code)}><strong>{a.code}</strong></td>
+                  <td><strong>{a.customerName}</strong><div className="muted mono">{a.phone}</div></td>
+                  <td>{a.serviceType}<div className="muted">{a.bayCode || 'Chưa gán khoang'}</div></td>
+                  <td className="tnum">{fmtDT(a.preferredAt)}</td>
+                  <td><span className="badge warning">Quá giờ hẹn ({a.status})</span></td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {onOpenAction && <button type="button" className="btn xs ghost" onClick={() => onOpenAction(a, 'reschedule')}>Dời lịch</button>}
+                      <button type="button" className="btn xs danger" onClick={() => markNoShow(a.code)}>Đánh dấu No-Show</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {noShowList.map((a) => (
+                <tr key={`ns-${a.code}`}>
+                  <td className="mono" style={{ cursor: 'pointer' }} onClick={() => onOpenDetail?.(a.code)}><strong>{a.code}</strong></td>
+                  <td><strong>{a.customerName}</strong><div className="muted mono">{a.phone}</div></td>
+                  <td>{a.serviceType}<div className="muted">{a.bayCode || 'Đã nhả slot'}</div></td>
+                  <td className="tnum">{fmtDT(a.preferredAt)}</td>
+                  <td><StatusBadge status={a.status} /></td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn xs info" onClick={() => reopenNoShow(a.code)}>Mở lại lịch</button>
+                      {waitlist.items.some((w) => w.status === 'Waiting') && (
+                        <button type="button" className="btn xs success" onClick={() => setPromoteItem(waitlist.items.find((w) => w.status === 'Waiting'))}>
+                          Lấp chỗ từ Waitlist
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="card">
         <div className="card-header">
           <div>

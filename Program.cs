@@ -77,7 +77,7 @@ builder.Services.AddVinaCorePlatform(opts =>
         BotName: "BookingCopilot",
         SystemCode: "MiniBooking",
         RoleTitle: "Tổng đài viên · Lễ tân xưởng · Sales · Admin",
-        WelcomeMessage: "Xin chào! Tôi là BookingCopilot — hỗ trợ kiểm tra khoang/slot trống, hàng đợi No-Show & Recall, và tạo lịch bảo dưỡng / lái thử qua Thẻ Xác Nhận.",
+        WelcomeMessage: "Xin chào! Tôi là BookingCopilot (Gemini 3.5 Flash AI v1.2.0) — hỗ trợ trọn 7 bước Đặt lịch Xưởng & Lái thử: Tiếp nhận lịch/lái thử → Kiểm tra slot khoang/KTV → Xác nhận & nhắc ZNS → Check-in & Gantt → Xử lý trễ/No-Show & Waitlist → Kiểm tra Recall & mở RO → Hiệu suất khoang & Show-Up.",
         SuggestedPrompts:
         [
             "Kiểm tra khoang trống ngày mai tại xưởng VN001",
@@ -85,7 +85,7 @@ builder.Services.AddVinaCorePlatform(opts =>
             "Đặt lịch bảo dưỡng 10000km cho khách Trần Minh Tuấn 0903123456 ngày mai 09:00",
             "Đặt lịch lái thử IONIQ 5 cho khách Lê Thu Hà 0988776655 sáng mai"
         ],
-        SystemInstruction: "Luôn kiểm tra trùng khoang/KTV và xác nhận trước khi tạo lịch dịch vụ hoặc lịch lái thử.");
+        SystemInstruction: "Bạn vận hành theo Luồng Đặt lịch Xưởng & Lái thử 7 bước (B1 Tiếp nhận lịch/lái thử -> B2 Kiểm tra slot khoang & lịch KTV -> B3 Xác nhận & nhắc hẹn ZNS -> B4 Check-in & Gantt khoang -> B5 Xử lý trễ/No-Show & Waitlist -> B6 Kiểm tra Recall & mở RO -> B7 Hiệu suất khoang & Show-Up%). Luôn kiểm tra trùng khoang/KTV và xác nhận trước khi ghi DB.");
 });
 builder.Services.AddSingleton<IVinaCopilotTool, CheckAvailableBaysSlotsTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, CreateServiceBookingDraftTool>();

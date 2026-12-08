@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { api, fmtDT } from '../api';
 import { Icon, Modal, PaginationBar, TableExportButtons } from '../components/UiKit';
 
-export default function RecallBookingPage({ onToast, refreshKey }) {
+export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast, refreshKey }) {
   const [campaigns, setCampaigns] = useState([]);
   const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
+  const [roQueue, setRoQueue] = useState([]);
   const [campFilter, setCampFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -21,9 +22,15 @@ export default function RecallBookingPage({ onToast, refreshKey }) {
     setLoading(true);
     try {
       const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(campFilter ? { campaignCode: campFilter } : {}), ...(statusFilter ? { status: statusFilter } : {}) });
-      const [cRes, iRes] = await Promise.all([api('/api/v1/recall-campaigns'), api(`/api/v1/recall-campaigns/items?${qs}`)]);
+      const [cRes, iRes, confRes, chkRes] = await Promise.all([
+        api('/api/v1/recall-campaigns'),
+        api(`/api/v1/recall-campaigns/items?${qs}`),
+        api('/api/appointments?status=Confirmed&page=1&pageSize=25').catch(() => ({ items: [] })),
+        api('/api/appointments?status=CheckedIn&page=1&pageSize=25').catch(() => ({ items: [] }))
+      ]);
       setCampaigns(cRes.items || []);
       setData(iRes);
+      setRoQueue([...(chkRes.items || []), ...(confRes.items || [])]);
     } catch (e) {
       if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
     } finally {
@@ -178,6 +185,62 @@ export default function RecallBookingPage({ onToast, refreshKey }) {
           </form>
         </Modal>
       )}
+
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title">B6 · Hàng đợi Check-in Đối chiếu Recall &amp; Chuyển mở Lệnh sửa chữa (RO)</h3>
+            <div className="muted">Kiểm tra chéo VIN/Biển số xe vào xưởng với chiến dịch triệu hồi trước khi mở RO &amp; gán Khoang/KTV</div>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã hẹn</th>
+                <th>Khách hàng / Biển số / VIN</th>
+                <th>Dịch vụ</th>
+                <th>Số RO</th>
+                <th>Cảnh báo Recall VIN</th>
+                <th>Trạng thái</th>
+                <th>Mở RO / Gán Khoang</th>
+              </tr>
+            </thead>
+            <tbody>
+              {roQueue.length === 0 && <tr><td colSpan={7} className="muted">Chưa có xe chờ mở RO.</td></tr>}
+              {roQueue.map((a) => {
+                const matchedRecall = (data.items || []).find((r) => r.status !== 'Completed' && ((a.vin && r.vin === a.vin) || (a.plate && r.plate === a.plate)));
+                return (
+                  <tr key={a.code}>
+                    <td className="mono" style={{ cursor: 'pointer' }} onClick={() => onOpenDetail?.(a.code)}><strong>{a.code}</strong></td>
+                    <td><strong>{a.customerName}</strong><div className="muted mono">{a.plate || '—'} · {a.vin || 'Chưa có VIN'}</div></td>
+                    <td>{a.serviceType}</td>
+                    <td className="mono"><strong>{a.roNo || 'Chưa cấp RO'}</strong></td>
+                    <td>
+                      {matchedRecall ? (
+                        <span className="badge danger">Dính Recall {matchedRecall.campaignCode}</span>
+                      ) : (
+                        <span className="badge success">Sạch Recall</span>
+                      )}
+                    </td>
+                    <td><span className="badge info">{a.status}</span></td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        {a.status === 'Confirmed' && onOpenAction && (
+                          <button type="button" className="btn xs" onClick={() => onOpenAction(a, 'checkin')}>Check-in &amp; Mở RO</button>
+                        )}
+                        {a.status === 'CheckedIn' && onOpenAction && (
+                          <button type="button" className="btn xs info" onClick={() => onOpenAction(a, 'assign')}>Gán Khoang &amp; KTV</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, downloadExport, fmtDT, fmtMoney } from '../api';
 import { Icon, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
 
 export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
+  const [searchParams] = useSearchParams();
+  const initialStatus = searchParams.get('status') || '';
   const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
-  const [filters, setFilters] = useState({ q: '', status: '', dealer: '', date: '' });
+  const [filters, setFilters] = useState({ q: '', status: initialStatus, dealer: '', date: '' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(true);
@@ -28,6 +31,11 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const st = searchParams.get('status') || '';
+    setFilters((f) => (f.status === st ? f : { ...f, status: st }));
+  }, [searchParams]);
 
   useEffect(() => { load(); }, [page, pageSize, filters.status, filters.dealer, filters.date, refreshKey]);
 

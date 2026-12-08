@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, fmtDT, fmtMoney } from '../api';
 import { Icon, PaginationBar, StatusBadge, SvgBarChart, SvgDonutChart, TableExportButtons } from '../components/UiKit';
+import { VinaWorkflowMap } from '../vinacore-ui';
 
 export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
   const nav = useNavigate();
@@ -30,9 +31,106 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
   useEffect(() => { load(); }, [page, pageSize, refreshKey]);
 
   const inProgressTotal = (stats?.checkedIn || 0) + (stats?.assigned || 0) + (stats?.inService || 0) + (stats?.qualityCheck || 0) + (stats?.readyForPickup || 0);
+  const lateAndNoShow = (stats?.noShow || 0) + (stats?.latePending || 0);
+
+  const workflowSteps = [
+    {
+      id: 'B1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Tiếp nhận Lịch hẹn / Lái thử',
+      subtitle: 'Ghi nhận đặt hẹn bảo dưỡng, sửa chữa & lái thử từ Hotline/Portal',
+      role: 'CSKH',
+      count: (stats?.requested || 0) + (stats?.testDrivesOpen || 0),
+      countLabel: 'lịch mới/TD',
+      status: (stats?.requested || 0) > 0 ? 'warn' : 'ok',
+      route: '/appointments?status=Requested'
+    },
+    {
+      id: 'B2',
+      stepNo: 2,
+      phase: 'input',
+      title: 'Kiểm tra Slot Khoang & Lịch KTV',
+      subtitle: 'So khớp công suất cầu nâng, ca trực KTV & chống trùng khung giờ',
+      role: 'Điều phối',
+      count: stats?.baysActive ?? 0,
+      countLabel: `khoang · ${stats?.engineersActive ?? 0} KTV`,
+      status: 'ok',
+      route: '/dispatch'
+    },
+    {
+      id: 'B3',
+      stepNo: 3,
+      phase: 'process',
+      title: 'Xác nhận Lịch & Nhắc hẹn tự động',
+      subtitle: 'Gửi xác nhận SMS/Zalo ZNS T-24h/T-2h & nhắc bảo dưỡng định kỳ',
+      role: 'CSKH',
+      count: stats?.confirmed ?? 0,
+      pendingCount: stats?.notificationsQueued ?? 0,
+      countLabel: 'chờ ZNS',
+      status: (stats?.notificationsQueued || 0) > 0 ? 'warn' : 'ok',
+      route: '/notifications'
+    },
+    {
+      id: 'B4',
+      stepNo: 4,
+      phase: 'process',
+      title: 'Tiếp đón Check-in & Gantt Khoang',
+      subtitle: 'Đón xe đúng giờ hẹn, gán khoang/KTV trên bảng Gantt trực quan',
+      role: 'Cố vấn DV',
+      count: inProgressTotal,
+      countLabel: 'xe tại xưởng',
+      status: 'ok',
+      route: '/dispatch'
+    },
+    {
+      id: 'B5',
+      stepNo: 5,
+      phase: 'approve',
+      title: 'Xử lý Trễ hẹn / No-Show & Danh sách chờ',
+      subtitle: 'Chuyển No-Show, dời lịch & lấp chỗ tự động từ Waitlist ưu tiên',
+      role: 'Điều phối',
+      pendingCount: lateAndNoShow + (stats?.waitlisted || 0),
+      countLabel: 'trễ/chờ',
+      status: lateAndNoShow > 0 ? 'danger' : (stats?.waitlisted || 0) > 0 ? 'warn' : 'ok',
+      route: '/waitlist'
+    },
+    {
+      id: 'B6',
+      stepNo: 6,
+      phase: 'finance',
+      title: 'Kiểm tra Recall & Chuyển mở Lệnh RO',
+      subtitle: 'Quét VIN dính triệu hồi an toàn & cấp số RO đưa xe vào sửa chữa',
+      role: 'Kỹ thuật',
+      pendingCount: stats?.recallPending ?? 0,
+      countLabel: 'Recall/RO',
+      status: (stats?.recallPending || 0) > 0 ? 'warn' : 'ok',
+      route: '/recall-booking'
+    },
+    {
+      id: 'B7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Hiệu suất Khoang & Tỷ lệ Show-Up',
+      subtitle: 'Đo Utilization% khoang, năng suất KTV & tỷ lệ khách đến đúng hẹn',
+      role: 'Quản lý',
+      count: stats?.showUpRatePct != null ? `${stats.showUpRatePct}%` : '100%',
+      countLabel: `Show-Up · ${stats?.done ?? 0} xong`,
+      status: 'ok',
+      route: '/reports'
+    }
+  ];
 
   return (
     <div>
+      <VinaWorkflowMap
+        title="Luồng Điều phối Lịch hẹn Xưởng & Lái thử (7 Bước Đầu – Cuối)"
+        subtitle="Theo dõi số liệu sống từ Tiếp nhận lịch → Gantt Khoang → Nhắc ZNS → No-Show/Waitlist → Recall/RO → Show-Up%."
+        steps={workflowSteps}
+        activeStepId="B1"
+        onSelectStep={(step) => step?.route && nav(step.route)}
+      />
+
       <div className="kpi-grid">
         <div className="kpi" style={{ cursor: 'pointer' }} onClick={() => nav('/appointments')}>
           <div className="kpi-top"><span className="kpi-label">Tổng lịch hẹn</span><span className="kpi-icon"><Icon name="calendar" /></span></div>

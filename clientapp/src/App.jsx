@@ -16,23 +16,39 @@ import TestDrivesPage from './pages/TestDrivesPage';
 import RecallBookingPage from './pages/RecallBookingPage';
 import NotificationsQueuePage from './pages/NotificationsQueuePage';
 
+const TIER_1 = '1. Tiếp nhận & Kiểm tra Slot (B1–B2)';
+const TIER_2 = '2. Xác nhận, Gantt & No-Show (B3–B5)';
+const TIER_3 = '3. Recall, Mở RO & Hiệu suất (B6–B7)';
+const TIER_4 = '4. Danh mục Master Data (12)';
+
 const NAV_GROUPS = [
   {
-    group: 'Vận hành & Điều phối',
+    group: TIER_1,
     items: [
-      { to: '/', label: 'Bảng điều hành Xưởng', icon: 'dashboard' },
-      { to: '/appointments', label: 'Danh sách Lịch hẹn', icon: 'calendar' },
-      { to: '/dispatch', label: 'Gantt Khoang & KTV', icon: 'grid' },
-      { to: '/test-drives', label: 'Đội xe Lái thử Demo', icon: 'car' },
-      { to: '/recall-booking', label: 'Đặt lịch Triệu hồi (Recall)', icon: 'shield' },
-      { to: '/waitlist', label: 'Hàng chờ Waitlist & Audit', icon: 'clock' },
-      { to: '/care', label: 'Nhắc bảo dưỡng & CSKH', icon: 'bell' },
-      { to: '/notifications', label: 'Hàng đợi SMS / Zalo ZNS', icon: 'bell' },
-      { to: '/portal', label: 'Cổng Đặt lịch & Tra cứu KH', icon: 'search' }
+      { to: '/', label: 'Bảng điều hành Xưởng (7 Bước)', icon: 'dashboard' },
+      { to: '/appointments', label: 'B1 · Danh sách Lịch hẹn', icon: 'calendar' },
+      { to: '/test-drives', label: 'B1 · Đội xe Lái thử Demo', icon: 'car' },
+      { to: '/portal', label: 'B1 · Cổng Đặt lịch KH', icon: 'search' },
+      { to: '/dispatch', label: 'B2 · Kiểm tra Slot & Gantt Khoang', icon: 'grid' }
     ]
   },
   {
-    group: 'Danh mục Master Data (12)',
+    group: TIER_2,
+    items: [
+      { to: '/notifications', label: 'B3 · Nhắc hẹn SMS / Zalo ZNS', icon: 'bell' },
+      { to: '/care', label: 'B3 · Nhắc bảo dưỡng & CSKH', icon: 'bell' },
+      { to: '/waitlist', label: 'B5 · Trễ hẹn, No-Show & Waitlist', icon: 'clock' }
+    ]
+  },
+  {
+    group: TIER_3,
+    items: [
+      { to: '/recall-booking', label: 'B6 · Kiểm tra Recall & Mở RO', icon: 'shield' },
+      { to: '/reports', label: 'B7 · Hiệu suất Khoang & Show-Up%', icon: 'chart' }
+    ]
+  },
+  {
+    group: TIER_4,
     items: [
       { to: '/masters/bays', label: 'Khoang dịch vụ & Cầu nâng', icon: 'wrench' },
       { to: '/masters/engineers', label: 'Kỹ thuật viên & Kỹ năng', icon: 'users' },
@@ -47,23 +63,14 @@ const NAV_GROUPS = [
       { to: '/masters/reasons', label: 'Mã Lý do Hủy / Dời', icon: 'layers' },
       { to: '/masters/channels', label: 'Kênh Đặt lịch & SLA', icon: 'grid' }
     ]
-  },
-  {
-    group: 'Báo cáo Quản trị BI',
-    items: [
-      { to: '/reports', label: 'Báo cáo Công suất, SLA & BI', icon: 'chart' }
-    ]
   }
 ];
 
 const TOP_TABS = [
-  { to: '/', label: 'Tổng quan', match: (p) => p === '/' },
-  { to: '/appointments', label: 'Điều phối', match: (p) => ['/appointments', '/dispatch', '/waitlist'].includes(p) },
-  { to: '/test-drives', label: 'Lái thử & Recall', match: (p) => ['/test-drives', '/recall-booking'].includes(p) },
-  { to: '/care', label: 'CSKH & ZNS', match: (p) => ['/care', '/notifications'].includes(p) },
-  { to: '/masters/bays', label: 'Master (12)', match: (p) => p.startsWith('/masters/') },
-  { to: '/reports', label: 'Báo cáo BI', match: (p) => p === '/reports' },
-  { to: '/portal', label: 'Portal', match: (p) => p === '/portal' }
+  { to: '/', label: '1. Tiếp nhận & Slot (B1–B2)', match: (p) => ['/', '/appointments', '/test-drives', '/portal', '/dispatch'].includes(p) },
+  { to: '/notifications', label: '2. Nhắc hẹn & No-Show (B3–B5)', match: (p) => ['/notifications', '/care', '/waitlist'].includes(p) },
+  { to: '/recall-booking', label: '3. Recall, RO & BI (B6–B7)', match: (p) => ['/recall-booking', '/reports'].includes(p) },
+  { to: '/masters/bays', label: '4. Master Data (12)', match: (p) => p.startsWith('/masters/') }
 ];
 
 function LoginModal({ notice, onClose, onSuccess }) {
@@ -221,6 +228,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
+  const [masterExpanded, setMasterExpanded] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [loginModal, setLoginModal] = useState({ open: false, notice: '' });
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -382,10 +390,24 @@ export default function App() {
             {NAV_GROUPS.map((g) => {
               const items = g.items.filter((it) => !navFilter.trim() || it.label.toLowerCase().includes(navFilter.trim().toLowerCase()));
               if (items.length === 0) return null;
+              const isTier4 = g.group === TIER_4;
+              const isExpanded = !isTier4 || masterExpanded || Boolean(navFilter.trim()) || location.pathname.startsWith('/masters/');
               return (
                 <div key={g.group}>
-                  <div className="mb-nav-group">{g.group}</div>
-                  {items.map((it) => (
+                  {isTier4 ? (
+                    <button
+                      type="button"
+                      className="mb-nav-group"
+                      style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 8 }}
+                      onClick={() => setMasterExpanded((v) => !v)}
+                    >
+                      <span>{g.group}</span>
+                      <span>{isExpanded ? '▾' : '▸'}</span>
+                    </button>
+                  ) : (
+                    <div className="mb-nav-group">{g.group}</div>
+                  )}
+                  {isExpanded && items.map((it) => (
                     <NavLink
                       key={it.to}
                       to={it.to}
@@ -445,8 +467,8 @@ export default function App() {
                 <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/test-drives" element={<TestDrivesPage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/recall-booking" element={<RecallBookingPage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/waitlist" element={<WaitlistPage onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/recall-booking" element={<RecallBookingPage onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/waitlist" element={<WaitlistPage onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
@@ -532,6 +554,7 @@ export default function App() {
 
       <VinaCopilotDrawer
         botName="BookingCopilot"
+        providerLabel="Gemini 3.5 Flash"
         roleLabel={session.roles?.length ? session.roles.join(', ') : 'Tổng đài · Lễ tân xưởng · Sales'}
         suggestedPrompts={[
           'Kiểm tra khoang trống ngày mai tại xưởng VN001',
