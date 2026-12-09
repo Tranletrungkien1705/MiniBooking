@@ -102,7 +102,12 @@ body {
   display: flex; flex-direction: column; position: sticky; top: 56px; height: calc(100vh - 56px);
   transition: width .18s ease, min-width .18s ease; z-index: 20;
 }
-.mb-sidebar.collapsed { width: 58px; min-width: 58px; }
+@media (min-width: 1025px) {
+  .mb-sidebar.collapsed { width: 0; min-width: 0; padding: 0; border: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+}
+.mb-sidebar { transition: width .18s ease, min-width .18s ease, opacity .18s ease; }
+.mb-nav-group-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; background: transparent; border: 0; cursor: pointer; text-align: left; font-family: inherit; padding: 0 8px 0 0; }
+.mb-nav-group-btn:hover { color: var(--brand); }
 .mb-sidebar-head { padding: 11px 12px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mb-sidebar-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mb-collapse-btn { border: 1px solid var(--border); background: #fff; color: var(--brand); width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; font-weight: 700; }
@@ -117,12 +122,6 @@ body {
 }
 .mb-sublink:hover { background: #f1f5f9; color: var(--brand); }
 .mb-sublink.active { background: var(--brand-soft); color: var(--brand); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); }
-.mb-sidebar.collapsed .mb-sublink span,
-.mb-sidebar.collapsed .mb-sidebar-title,
-.mb-sidebar.collapsed .mb-sidebar-search,
-.mb-sidebar.collapsed .mb-nav-group,
-.mb-sidebar.collapsed .mb-sidebar-foot { display: none; }
-.mb-sidebar.collapsed .mb-sublink { justify-content: center; padding: 9px; }
 .mb-sidebar-foot { padding: 9px 12px; border-top: 1px solid #f1f5f9; font-size: 11px; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; }
 
 /* MAIN CONTENT */

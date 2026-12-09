@@ -76,10 +76,14 @@ function AppInner() {
   const { exportConfig } = useVinaPageExportContext();
 
   const [session, setSession] = useState({ authenticated: false, checked: false, name: null, email: null, tenant: null, roles: [] });
-  const [collapsed, setCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
-  const [masterExpanded, setMasterExpanded] = useState(false);
+  const [ssoError, setSsoError] = useState('');
+  const [openGroups, setOpenGroups] = useState(() => {
+    const active = NAV_GROUPS.find((g) => g.items.some((it) => it.to === window.location.pathname));
+    return [(active || NAV_GROUPS[0]).group];
+  });
   const [toasts, setToasts] = useState([]);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState('');
@@ -114,7 +118,7 @@ function AppInner() {
     const sp = new URLSearchParams(window.location.search);
     const err = sp.get('sso_error');
     if (err) {
-      pushToast(false, decodeURIComponent(err));
+      setSsoError(err);
       sp.delete('sso_error');
       const qs = sp.toString();
       window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
@@ -124,7 +128,9 @@ function AppInner() {
       setSession((s) => ({ ...s, authenticated: false }));
       if (msg) pushToast(false, msg);
     });
-    fetchSession().then((s) => setSession({ ...s, checked: true }));
+    fetchSession()
+      .then((s) => setSession({ ...s, checked: true }))
+      .catch(() => setSession((s) => ({ ...s, authenticated: false, checked: true })));
   }, []);
 
   const currentNavItem = useMemo(() => {
@@ -170,18 +176,62 @@ function AppInner() {
     setAccountModalOpen(false);
     const res = await logoutSso();
     if (res?.ssoLogoutUrl) {
-      window.location.href = res.ssoLogoutUrl;
+      window.location.assign(res.ssoLogoutUrl);
       return;
     }
     setSession((s) => ({ ...s, authenticated: false, checked: true, name: null, email: null, tenant: null, roles: [] }));
     pushToast(true, 'Đã đăng xuất phiên làm việc.');
   };
 
-  const isPublicPortal = location.pathname === '/portal';
-  const showAuthGate = session.checked && !session.authenticated && !isPublicPortal;
+  const isPublicPortal = location.pathname === '/portal' || location.pathname.startsWith('/public/');
   const accountLabel = session.authenticated
     ? `${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`
     : 'Đăng nhập MiniSSO';
+
+  const needsRedirect = !isPublicPortal && session.checked && !session.authenticated && !ssoError;
+  useEffect(() => {
+    if (!needsRedirect) return;
+    const base = session?.ssoLoginUrl || '/api/auth/sso/login';
+    window.location.assign(`${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  }, [needsRedirect, session?.ssoLoginUrl]);
+
+  // keep the active route's group open; open all groups while filtering
+  useEffect(() => {
+    const active = NAV_GROUPS.find((g) => g.items.some((it) => it.to === location.pathname));
+    if (active) setOpenGroups((prev) => (prev.includes(active.group) ? prev : [...prev, active.group]));
+  }, [location.pathname]);
+
+  const toggleGroup = (name) =>
+    setOpenGroups((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
+
+  // export only on tabular / report screens that registered handlers
+  const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/reports'];
+  const isExportScreen = EXPORT_ROUTES.includes(location.pathname) || location.pathname.startsWith('/masters/');
+  const canExcel = isExportScreen && !!exportConfig?.onExportExcel;
+  const canPdf = isExportScreen && !!exportConfig?.onExportPdf;
+
+  if (!isPublicPortal && (!session.checked || (!session.authenticated && !ssoError))) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
+        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
+      </div>
+    );
+  }
+  if (!isPublicPortal && !session.authenticated) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 16 }}>
+        <div className="card auth-gate">
+          <div className="login-hero-mark">MB</div>
+          <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>MiniBooking — Xác thực tập trung MiniSSO</h2>
+          <p className="muted" style={{ margin: '0 0 18px' }}>{ssoError}</p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
+            <a className="btn ghost" href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mb-shell">
@@ -195,6 +245,15 @@ function AppInner() {
             aria-expanded={mobileNavOpen}
           >
             ☰
+          </button>
+          <button
+            type="button"
+            className="mb-top-btn mb-desktop-collapse"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label="Thu gọn / Mở rộng menu"
+            title="Thu gọn / Mở rộng menu"
+          >
+            {sidebarCollapsed ? '☰' : '⇄'}
           </button>
           <div className="mb-brand" onClick={() => navigate('/')}>
             <div className="mb-brand-mark">MB</div>
@@ -212,37 +271,6 @@ function AppInner() {
         </div>
 
         <div className="mb-top-right">
-          {session.authenticated && !isPublicPortal && (
-            <>
-              <button
-                type="button"
-                className="mb-top-btn"
-                disabled={!!exportBusy || !exportConfig?.onExportExcel}
-                onClick={() => handleScreenExport('xlsx')}
-                title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentNavItem.label}`}
-              >
-                <Icon name="excel" size={14} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
-              </button>
-              <button
-                type="button"
-                className="mb-top-btn"
-                disabled={!!exportBusy || !exportConfig?.onExportPdf}
-                onClick={() => handleScreenExport('pdf')}
-                title={`In / Tải PDF · ${exportConfig?.title || currentNavItem.label}`}
-              >
-                <Icon name="pdf" size={14} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
-              </button>
-            </>
-          )}
-          {session.authenticated && (
-            <button
-              type="button"
-              className="mb-top-btn primary"
-              onClick={() => setNewBookingPrefill({})}
-            >
-              <Icon name="plus" size={14} /> Đặt lịch mới
-            </button>
-          )}
           <button
             type="button"
             className="mb-top-btn"
@@ -264,13 +292,10 @@ function AppInner() {
             aria-hidden="true"
           />
         )}
-        <aside className={`mb-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
+        <aside className={`mb-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="mb-sidebar-head">
             <span className="mb-sidebar-title">Danh mục Nghiệp vụ</span>
             <div style={{ display: 'flex', gap: 4 }}>
-              <button type="button" className="mb-collapse-btn mb-desktop-collapse" onClick={() => setCollapsed(!collapsed)} title="Thu gọn / Mở rộng menu">
-                {collapsed ? '»' : '«'}
-              </button>
               <button type="button" className="mb-collapse-btn mb-mobile-close" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu">
                 ✕
               </button>
@@ -283,23 +308,19 @@ function AppInner() {
             {NAV_GROUPS.map((g) => {
               const items = g.items.filter((it) => !navFilter.trim() || it.label.toLowerCase().includes(navFilter.trim().toLowerCase()));
               if (items.length === 0) return null;
-              const isTier4 = g.group === TIER_4;
-              const isExpanded = !isTier4 || masterExpanded || Boolean(navFilter.trim()) || location.pathname.startsWith('/masters/');
+              const isOpen = Boolean(navFilter.trim()) || openGroups.includes(g.group);
+              const isExpanded = isOpen;
               return (
                 <div key={g.group}>
-                  {isTier4 ? (
-                    <button
-                      type="button"
-                      className="mb-nav-group"
-                      style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 8 }}
-                      onClick={() => setMasterExpanded((v) => !v)}
-                    >
-                      <span>{g.group}</span>
-                      <span>{isExpanded ? '▾' : '▸'}</span>
-                    </button>
-                  ) : (
-                    <div className="mb-nav-group">{g.group}</div>
-                  )}
+                  <button
+                    type="button"
+                    className="mb-nav-group mb-nav-group-btn"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleGroup(g.group)}
+                  >
+                    <span>{g.group}</span>
+                    <span>{isOpen ? '▾' : '▸'}</span>
+                  </button>
                   {isExpanded && items.map((it) => (
                     <NavLink
                       key={it.to}
@@ -332,44 +353,23 @@ function AppInner() {
               <strong>{currentNavItem.label}</strong>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {canExcel && (
+                <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentNavItem.label}`}>
+                  <Icon name="excel" size={13} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
+                </button>
+              )}
+              {canPdf && (
+                <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('pdf')} title={`In / Tải PDF · ${exportConfig?.title || currentNavItem.label}`}>
+                  <Icon name="pdf" size={13} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
+                </button>
+              )}
               <button type="button" className="btn xs ghost" onClick={() => navigate('/dispatch')}>Gantt Khoang &amp; KTV</button>
               <button type="button" className="btn xs ghost" onClick={() => navigate('/portal')}>Cổng Khách hàng</button>
             </div>
           </div>
 
           <div className="content-body">
-            {showAuthGate ? (
-              <div className="card auth-gate">
-                <div className="login-hero-mark">MB</div>
-                <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>MiniBooking — Xác thực tập trung MiniSSO</h2>
-                <p className="muted" style={{ margin: '0 0 18px' }}>
-                  Đăng nhập một lần qua MiniSSO (OAuth2 / OIDC) để truy cập Bảng điều hành Xưởng, Gantt Khoang/KTV, Master Data và xuất báo cáo Excel/PDF theo màn hình.
-                </p>
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="btn" onClick={startSsoLogin}>
-                    Đăng nhập tập trung qua MiniSSO
-                  </button>
-                  <a
-                    className="btn ghost"
-                    href={`${ssoAuthority}/register`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Đăng ký tài khoản mới (Lần đầu)
-                  </a>
-                  <button type="button" className="btn ghost" onClick={() => navigate('/portal')}>
-                    Mở Cổng Đặt lịch Khách hàng (Công khai)
-                  </button>
-                </div>
-                <div style={{ marginTop: 14 }}>
-                  <a href={ssoPortalUrl} target="_blank" rel="noreferrer" className="muted" style={{ textDecoration: 'underline' }}>
-                    ← Quay lại Cổng 39 Ứng dụng VinaCore
-                  </a>
-                </div>
-              </div>
-            ) : !session.checked ? (
-              <div className="card muted">Đang kiểm tra phiên đăng nhập tập trung MiniSSO...</div>
-            ) : (
+            {(
               <Routes>
                 <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
