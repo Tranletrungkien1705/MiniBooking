@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDT } from '../api';
-import { Icon, Modal, PaginationBar, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDT } from '../api';
+import { Icon, Modal, PaginationBar } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast, refreshKey }) {
   const [campaigns, setCampaigns] = useState([]);
@@ -75,6 +76,29 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
     }
   };
 
+  useVinaPageExport(
+    {
+      title: 'Danh sách VIN Chiến dịch Triệu hồi tại Xưởng',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Danh sách VIN Chiến dịch Triệu hồi tại Xưởng',
+          ['Chiến dịch', 'Số khung VIN', 'Khách hàng', 'SĐT', 'Biển số', 'Mã hẹn xưởng', 'Trạng thái'],
+          (data.items || []).map((x) => [x.campaignCode, x.vin, x.customerName, x.phone, x.plate || '', x.appointmentCode || '', x.status]),
+          'minibooking-trieu-hoi-xuong'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Danh sách VIN Chiến dịch Triệu hồi tại Xưởng',
+          ['Chiến dịch', 'Số khung VIN', 'Khách hàng', 'SĐT', 'Biển số', 'Mã hẹn xưởng', 'Trạng thái'],
+          (data.items || []).map((x) => [x.campaignCode, x.vin, x.customerName, x.phone, x.plate || '', x.appointmentCode || '', x.status]),
+          'minibooking-trieu-hoi-xuong'
+        )
+    },
+    [data.items]
+  );
+
   return (
     <div>
       <div className="card">
@@ -105,12 +129,6 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">Danh sách VIN Thuộc Chiến dịch &amp; Đặt Khoang Xưởng</h3>
-          <TableExportButtons
-            title="DanhSachTrieuHoiXuong"
-            columns={['Chiến dịch', 'Số khung VIN', 'Khách hàng', 'SĐT', 'Biển số', 'Mã hẹn xưởng', 'Trạng thái']}
-            rows={(data.items || []).map((x) => [x.campaignCode, x.vin, x.customerName, x.phone, x.plate || '', x.appointmentCode || '', x.status])}
-            onToast={onToast}
-          />
         </div>
 
         <div className="filter-bar">

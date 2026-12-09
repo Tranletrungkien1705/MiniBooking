@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDate, fmtDT } from '../api';
-import { Icon, Modal, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDate, fmtDT } from '../api';
+import { Icon, Modal, PaginationBar, StatusBadge } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function CareRemindersPage({ onToast, refreshKey }) {
   const [stats, setStats] = useState(null);
@@ -142,6 +143,29 @@ export default function CareRemindersPage({ onToast, refreshKey }) {
     }
   };
 
+  useVinaPageExport(
+    {
+      title: 'Hàng đợi Chăm sóc Sau dịch vụ & Nhắc Bảo dưỡng',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Hàng đợi Chăm sóc Sau dịch vụ & Nhắc Bảo dưỡng',
+          ['ID', 'Khách hàng', 'SĐT', 'Biển số', 'Loại nhắc', 'Mốc km', 'Đến hạn', 'Lần gọi', 'Trạng thái', 'Mã hẹn', 'Ghi chú'],
+          (data.items || []).map((r) => [r.id, r.customerName, r.phone, r.plate || '', r.careType, r.intervalKm || '', fmtDate(r.dueDate), r.attemptCount, r.status, r.bookingCode || '', r.note || '']),
+          'minibooking-cham-soc-khach-hang'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Hàng đợi Chăm sóc Sau dịch vụ & Nhắc Bảo dưỡng',
+          ['ID', 'Khách hàng', 'SĐT', 'Biển số', 'Loại nhắc', 'Mốc km', 'Đến hạn', 'Lần gọi', 'Trạng thái', 'Mã hẹn', 'Ghi chú'],
+          (data.items || []).map((r) => [r.id, r.customerName, r.phone, r.plate || '', r.careType, r.intervalKm || '', fmtDate(r.dueDate), r.attemptCount, r.status, r.bookingCode || '', r.note || '']),
+          'minibooking-cham-soc-khach-hang'
+        )
+    },
+    [data.items]
+  );
+
   return (
     <div>
       <div className="kpi-grid">
@@ -158,12 +182,6 @@ export default function CareRemindersPage({ onToast, refreshKey }) {
             <div className="muted">Tự động sinh khi lệnh sửa chữa hoàn tất · Ghi nhận cuộc gọi, hẹn ngày, chuyển đổi thành lịch hẹn thực</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <TableExportButtons
-              title="HangDoiChamSocKH"
-              columns={['ID', 'Khách hàng', 'SĐT', 'Biển số', 'Loại nhắc', 'Mốc km', 'Đến hạn', 'Lần gọi', 'Trạng thái', 'Mã hẹn', 'Ghi chú']}
-              rows={(data.items || []).map((r) => [r.id, r.customerName, r.phone, r.plate || '', r.careType, r.intervalKm || '', fmtDate(r.dueDate), r.attemptCount, r.status, r.bookingCode || '', r.note || ''])}
-              onToast={onToast}
-            />
             <button type="button" className="btn sm" onClick={() => setShowAdd(true)}>
               <Icon name="plus" size={14} /> Tạo nhắc CSKH
             </button>

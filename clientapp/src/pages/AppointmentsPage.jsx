@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, downloadExport, fmtDT, fmtMoney } from '../api';
-import { Icon, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
+import { api, downloadExport, exportTable, fmtDT, fmtMoney } from '../api';
+import { Icon, PaginationBar, StatusBadge } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
   const [searchParams] = useSearchParams();
@@ -62,6 +63,29 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
     }
   };
 
+  useVinaPageExport(
+    {
+      title: 'Danh sách Lịch hẹn Xưởng dịch vụ',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Danh sách Lịch hẹn Xưởng dịch vụ',
+          ['Mã hẹn', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Chi nhánh', 'Khoang', 'KTV', 'Số RO', 'Dự toán', 'Trạng thái'],
+          (data.items || []).map((a) => [a.code, a.customerName, a.phone, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.dealerCode, a.bayCode || '', a.engineer || '', a.roNo || '', a.estimatedCost, a.statusText]),
+          'minibooking-danh-sach-lich-hen'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Danh sách Lịch hẹn Xưởng dịch vụ',
+          ['Mã hẹn', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Chi nhánh', 'Khoang', 'KTV', 'Số RO', 'Dự toán', 'Trạng thái'],
+          (data.items || []).map((a) => [a.code, a.customerName, a.phone, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.dealerCode, a.bayCode || '', a.engineer || '', a.roNo || '', a.estimatedCost, a.statusText]),
+          'minibooking-danh-sach-lich-hen'
+        )
+    },
+    [data.items]
+  );
+
   return (
     <div className="card">
       <div className="card-header">
@@ -70,12 +94,6 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
           <div className="muted">Booked → Confirmed (SMS/ZNS) → CheckedIn (RO) → AssignedBayAndTech → InService → QC → ReadyForPickup → Completed / NoShow / Cancelled</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <TableExportButtons
-            title="DanhSachLichHen"
-            columns={['Mã hẹn', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Chi nhánh', 'Khoang', 'KTV', 'Số RO', 'Dự toán', 'Trạng thái']}
-            rows={(data.items || []).map((a) => [a.code, a.customerName, a.phone, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.dealerCode, a.bayCode || '', a.engineer || '', a.roNo || '', a.estimatedCost, a.statusText])}
-            onToast={onToast}
-          />
           <button type="button" className="btn sm" onClick={() => onOpenNew()}>
             <Icon name="plus" size={14} /> Đặt lịch mới
           </button>

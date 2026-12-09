@@ -17,22 +17,12 @@ export async function fetchSession() {
   return { authenticated: false, name: null, email: null, roles: [] };
 }
 
-export async function loginSso(email, password) {
-  const res = await fetch('/api/auth/login', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || 'Sai email hoặc mật khẩu.');
-  return data;
-}
-
 export async function logoutSso() {
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    const r = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    if (r.ok) return await r.json();
   } catch {}
+  return { ok: true };
 }
 
 export async function api(path, opts = {}) {
@@ -88,6 +78,26 @@ export async function downloadExport(url, fallbackName, opts = {}) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+}
+
+export function slugifyVietnamese(input) {
+  return String(input || 'bao-cao')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'bao-cao';
+}
+
+export async function exportTable(kind, title, columns, rows, fileNameBase) {
+  const url = kind === 'xlsx' ? '/api/v1/export/table.xlsx' : '/api/v1/export/table.pdf';
+  const file = `${slugifyVietnamese(fileNameBase || title)}.${kind}`;
+  await downloadExport(url, file, {
+    method: 'POST',
+    body: { title, columns, rows }
+  });
 }
 
 export const APPT_STATUS_META = {

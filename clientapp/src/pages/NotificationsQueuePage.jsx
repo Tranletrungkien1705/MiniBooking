@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDT } from '../api';
-import { PaginationBar, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDT } from '../api';
+import { PaginationBar } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function NotificationsQueuePage({ onToast, refreshKey }) {
   const [data, setData] = useState({ items: [], summary: {}, total: 0, page: 1, pageSize: 15, totalPages: 1 });
@@ -48,6 +49,29 @@ export default function NotificationsQueuePage({ onToast, refreshKey }) {
 
   const sum = data.summary || {};
 
+  useVinaPageExport(
+    {
+      title: 'Hàng đợi Nhắc lịch Zalo ZNS & SMS Brandname',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Hàng đợi Nhắc lịch Zalo ZNS & SMS Brandname',
+          ['Mã', 'Kênh', 'Loại nhắc', 'Người nhận', 'SĐT', 'Chứng từ', 'Nội dung', 'Trạng thái'],
+          (data.items || []).map((x) => [x.code, x.channel, x.notificationType, x.recipientName, x.phone, x.refEntityCode, x.payloadText, x.status]),
+          'minibooking-hang-doi-zns-sms'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Hàng đợi Nhắc lịch Zalo ZNS & SMS Brandname',
+          ['Mã', 'Kênh', 'Loại nhắc', 'Người nhận', 'SĐT', 'Chứng từ', 'Nội dung', 'Trạng thái'],
+          (data.items || []).map((x) => [x.code, x.channel, x.notificationType, x.recipientName, x.phone, x.refEntityCode, x.payloadText, x.status]),
+          'minibooking-hang-doi-zns-sms'
+        )
+    },
+    [data.items]
+  );
+
   return (
     <div>
       <div className="kpi-grid">
@@ -67,12 +91,6 @@ export default function NotificationsQueuePage({ onToast, refreshKey }) {
               <input type="checkbox" checked={bypassQuiet} onChange={(e) => setBypassQuiet(e.target.checked)} /> Override khung giờ yên tĩnh
             </label>
             <button type="button" className="btn sm" onClick={generateDue}>Quét sinh nhắc T-24h / CSKH</button>
-            <TableExportButtons
-              title="HangDoiZnsSms"
-              columns={['Mã', 'Kênh', 'Loại nhắc', 'Người nhận', 'SĐT', 'Chứng từ', 'Nội dung', 'Trạng thái']}
-              rows={(data.items || []).map((x) => [x.code, x.channel, x.notificationType, x.recipientName, x.phone, x.refEntityCode, x.payloadText, x.status])}
-              onToast={onToast}
-            />
           </div>
         </div>
 

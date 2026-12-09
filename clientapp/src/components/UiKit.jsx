@@ -1,5 +1,5 @@
-import React from 'react';
-import { APPT_STATUS_META, downloadExport } from '../api';
+import React, { useRef } from 'react';
+import { APPT_STATUS_META } from '../api';
 
 export function Icon({ name, size = 16 }) {
   const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -57,33 +57,17 @@ export function PaginationBar({ page, pageSize, total, totalPages, onPageChange,
   );
 }
 
-export function TableExportButtons({ title, columns, rows, onToast }) {
-  const runExport = async (type) => {
-    try {
-      const url = type === 'xlsx' ? '/api/v1/export/table.xlsx' : '/api/v1/export/table.pdf';
-      const file = `${title.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.${type}`;
-      await downloadExport(url, file, { method: 'POST', body: { title, columns, rows } });
-      if (onToast) onToast(true, `Đã xuất ${file}`);
-    } catch (e) {
-      if (e.message !== 'AUTH_REQUIRED' && onToast) onToast(false, e.message);
-    }
-  };
-
-  return (
-    <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-      <button type="button" className="btn sm ghost" onClick={() => runExport('xlsx')}>
-        <Icon name="excel" size={14} /> Xuất Excel (.xlsx)
-      </button>
-      <button type="button" className="btn sm ghost" onClick={() => runExport('pdf')}>
-        <Icon name="pdf" size={14} /> In / Tải PDF
-      </button>
-    </div>
-  );
-}
-
 export function Modal({ title, wide = false, onClose, footer, children }) {
+  const downOnBackdrop = useRef(false);
   return (
-    <div className="modal-bg" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="modal-bg"
+      onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+        downOnBackdrop.current = false;
+      }}
+    >
       <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>
@@ -97,8 +81,16 @@ export function Modal({ title, wide = false, onClose, footer, children }) {
 }
 
 export function Drawer({ title, onClose, footer, children }) {
+  const downOnBackdrop = useRef(false);
   return (
-    <div className="drawer-bg" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="drawer-bg"
+      onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+        downOnBackdrop.current = false;
+      }}
+    >
       <aside className="drawer">
         <div className="drawer-head">
           <h2>{title}</h2>

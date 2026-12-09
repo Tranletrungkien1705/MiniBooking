@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDT, fmtMoney } from '../api';
-import { Icon, PaginationBar, SvgBarChart, SvgDonutChart, SvgHorizontalBars, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDT, fmtMoney } from '../api';
+import { Icon, PaginationBar, SvgBarChart, SvgDonutChart, SvgHorizontalBars } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function BiReportsPage({ onToast, refreshKey }) {
   const [from, setFrom] = useState(() => new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
@@ -40,6 +41,62 @@ export default function BiReportsPage({ onToast, refreshKey }) {
 
   const paginate = (rows) => rows.slice((page - 1) * pageSize, page * pageSize);
 
+  const biExportSpec = (() => {
+    switch (tab) {
+      case 'R02':
+        return {
+          title: 'Báo cáo BI · Năng suất Kỹ thuật viên',
+          slug: `minibooking-bi-nang-suat-ktv-${from}-${to}`,
+          cols: ['Mã KTV', 'Họ tên', 'Cấp bậc', 'Số ca', 'Phút giao', 'Phút thực', 'Phân bổ (%)', 'Hiệu suất (%)', 'Rework', 'Doanh thu'],
+          rows: techRows.map((t) => [t.code, t.name, t.skillLevel, t.jobs, t.assignedMinutes, t.actualMinutes, t.allocationRatePct, t.productivityPct, t.reworkCount, t.revenue])
+        };
+      case 'R03':
+        return {
+          title: 'Báo cáo BI · Phân tích No-Show & Hủy lịch',
+          slug: `minibooking-bi-noshow-${from}-${to}`,
+          cols: ['Mã hẹn', 'Khách hàng', 'SĐT', 'Biển số', 'Trạng thái', 'Mã lý do', 'Trách nhiệm', 'Tiền cọc'],
+          rows: noShowRows.map((x) => [x.code, x.customerName, x.phone, x.plate || '', x.status, x.reasonCode || '', x.fault, x.depositStatus])
+        };
+      case 'R04':
+        return {
+          title: 'Báo cáo BI · Doanh thu & Tiền cọc Dịch vụ',
+          slug: `minibooking-bi-doanh-thu-${from}-${to}`,
+          cols: ['Ngày', 'Số lượt', 'Doanh thu (VND)'],
+          rows: (report?.dailyTrend || []).map((d) => [d.date, d.count ?? 0, d.total ?? 0])
+        };
+      case 'R05':
+        return {
+          title: 'Báo cáo BI · Phễu Giữ chân CSKH & SLA',
+          slug: `minibooking-bi-cskh-sla-${from}-${to}`,
+          cols: ['Giai đoạn CSKH', 'Số lượng'],
+          rows: (report?.careFunnel || []).map((f) => [f.stage, f.count])
+        };
+      case 'R07':
+        return {
+          title: 'Báo cáo BI · Sẵn sàng Phụ tùng T+1/T+2',
+          slug: `minibooking-bi-phu-tung-${from}-${to}`,
+          cols: ['Mã hẹn', 'Khách hàng', 'Biển số', 'Gói dịch vụ', 'Thời gian hẹn', 'Tình trạng PT'],
+          rows: partsRows.map((p) => [p.code, p.customerName, p.plate || '', p.serviceType, fmtDT(p.preferredAt), p.partsPreCheckStatus])
+        };
+      default:
+        return {
+          title: `Báo cáo BI · Công suất Khoang (${from} → ${to})`,
+          slug: `minibooking-bi-cong-suat-khoang-${from}-${to}`,
+          cols: ['Mã khoang', 'Tên khoang', 'Loại', 'Số ca', 'Phút đặt', 'Phút thực', 'Khả dụng', 'Tỷ lệ lấp đầy (%)'],
+          rows: bayRows.map((b) => [b.code, b.name, b.bayType, b.jobs, b.bookedMinutes, b.actualMinutes, b.availableMinutes, b.utilizationPct])
+        };
+    }
+  })();
+
+  useVinaPageExport(
+    {
+      title: biExportSpec.title,
+      onExportExcel: () => exportTable('xlsx', biExportSpec.title, biExportSpec.cols, biExportSpec.rows, biExportSpec.slug),
+      onExportPdf: () => exportTable('pdf', biExportSpec.title, biExportSpec.cols, biExportSpec.rows, biExportSpec.slug)
+    },
+    [tab, report, from, to]
+  );
+
   return (
     <div>
       <div className="card">
@@ -58,12 +115,6 @@ export default function BiReportsPage({ onToast, refreshKey }) {
               <option value="VN002">VN002 - Long Biên</option>
               <option value="VN003">VN003 - Quận 7</option>
             </select>
-            <TableExportButtons
-              title={`BaoCaoBI_${tab}_${from}_${to}`}
-              columns={['Mã khoang', 'Tên khoang', 'Loại', 'Số ca', 'Phút đặt', 'Công suất (p)', 'Tỷ lệ lấp đầy (%)']}
-              rows={bayRows.map((b) => [b.code, b.name, b.bayType, b.jobs, b.bookedMinutes, b.availableMinutes, b.utilizationPct])}
-              onToast={onToast}
-            />
           </div>
         </div>
 
@@ -96,7 +147,6 @@ export default function BiReportsPage({ onToast, refreshKey }) {
           <div className="card">
             <div className="card-header">
               <h3 className="card-title">Chi tiết Công suất Khoang dịch vụ</h3>
-              <TableExportButtons title="CongSuatKhoang" columns={['Mã khoang', 'Tên khoang', 'Loại', 'Số ca', 'Phút đặt', 'Phút thực', 'Khả dụng', 'Tải (%)']} rows={bayRows.map((b) => [b.code, b.name, b.bayType, b.jobs, b.bookedMinutes, b.actualMinutes, b.availableMinutes, b.utilizationPct])} onToast={onToast} />
             </div>
             <div className="table-wrap">
               <table>
@@ -117,7 +167,6 @@ export default function BiReportsPage({ onToast, refreshKey }) {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">Chi tiết Năng suất Kỹ thuật viên (Technician Productivity)</h3>
-            <TableExportButtons title="NangSuatKTV" columns={['Mã KTV', 'Họ tên', 'Cấp bậc', 'Số ca', 'Phút giao', 'Phút thực', 'Phân bổ (%)', 'Hiệu suất (%)', 'Rework', 'Doanh thu']} rows={techRows.map((t) => [t.code, t.name, t.skillLevel, t.jobs, t.assignedMinutes, t.actualMinutes, t.allocationRatePct, t.productivityPct, t.reworkCount, t.revenue])} onToast={onToast} />
           </div>
           <div style={{ marginBottom: 16 }}><SvgHorizontalBars items={techRows} labelKey="name" valueKey="productivityPct" maxVal={130} unit="%" color="#7c3aed" /></div>
           <div className="table-wrap">
@@ -138,7 +187,6 @@ export default function BiReportsPage({ onToast, refreshKey }) {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">R03 · Chi tiết Khách Hủy lịch / No-Show &amp; Phân bổ Trách nhiệm</h3>
-            <TableExportButtons title="PhanTichNoShow" columns={['Mã hẹn', 'Khách hàng', 'SĐT', 'Biển số', 'Trạng thái', 'Mã lý do', 'Trách nhiệm', 'Tiền cọc']} rows={noShowRows.map((x) => [x.code, x.customerName, x.phone, x.plate || '', x.status, x.reasonCode || '', x.fault, x.depositStatus])} onToast={onToast} />
           </div>
           <div className="table-wrap">
             <table>
@@ -195,7 +243,6 @@ export default function BiReportsPage({ onToast, refreshKey }) {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">R07 · Rủi ro Sẵn sàng Phụ tùng cho Lịch hẹn T+1 / T+2</h3>
-            <TableExportButtons title="SanSangPhuTung" columns={['Mã hẹn', 'Khách hàng', 'Biển số', 'Gói dịch vụ', 'Thời gian hẹn', 'Tình trạng PT']} rows={partsRows.map((p) => [p.code, p.customerName, p.plate || '', p.serviceType, fmtDT(p.preferredAt), p.partsPreCheckStatus])} onToast={onToast} />
           </div>
           <div className="table-wrap">
             <table>

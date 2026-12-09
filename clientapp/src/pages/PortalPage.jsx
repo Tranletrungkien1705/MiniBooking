@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, fmtDT, fmtMoney } from '../api';
 import { StatePipeline, StatusBadge } from '../components/UiKit';
-import { submitVinaConsent, VinaConsentCheckbox } from '../vinacore-ui';
 
 export default function PortalPage({ onToast }) {
   const [catalog, setCatalog] = useState({ dealers: [], services: [] });
@@ -11,9 +10,8 @@ export default function PortalPage({ onToast }) {
   const [form, setForm] = useState({
     customerName: '', phone: '', plate: '', vin: '',
     dealerCode: 'VN001', serviceCode: 'BD-10K', serviceType: 'Bảo dưỡng 10.000 km',
-    note: '', consentAccepted: false, consentTier2: false
+    note: ''
   });
-  const [consentAttempted, setConsentAttempted] = useState(false);
   const [bookedResult, setBookedResult] = useState(null);
 
   const [lookupCode, setLookupCode] = useState('');
@@ -35,24 +33,9 @@ export default function PortalPage({ onToast }) {
 
   const submitBooking = async (e) => {
     e.preventDefault();
-    setConsentAttempted(true);
-    if (!form.consentAccepted) {
-      onToast(false, 'Vui lòng đồng ý chính sách xử lý dữ liệu cá nhân Mức 1 theo NĐ 13/2023.');
-      return;
-    }
     try {
       const preferredAt = `${date}T${selectedHour}:00`;
       const res = await api('/api/book', { method: 'POST', public: true, body: { ...form, preferredAt, channelCode: 'Portal' } });
-      submitVinaConsent('', {
-        userId: form.phone.trim(),
-        email: `${form.phone.trim()}@portal.minibooking.vn`,
-        fullName: form.customerName.trim(),
-        phone: form.phone.trim(),
-        role: 'Customer',
-        systemCode: 'MiniBooking',
-        consentProfileAndLogin: form.consentAccepted,
-        consentPreferencesAndAiHistory: form.consentTier2
-      }).catch(() => {});
       setBookedResult(res);
       setLookupCode(res.code);
       setPhoneLast4(form.phone.slice(-4));
@@ -140,15 +123,7 @@ export default function PortalPage({ onToast }) {
 
           <div><label>Yêu cầu cụ thể</label><textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Mô tả tình trạng xe..." /></div>
 
-          <VinaConsentCheckbox
-            consentProfileAndLogin={form.consentAccepted}
-            consentPreferencesAndAiHistory={form.consentTier2}
-            onChangeTier1={(v) => setForm({ ...form, consentAccepted: v })}
-            onChangeTier2={(v) => setForm({ ...form, consentTier2: v })}
-            showError={consentAttempted}
-          />
-
-          <button type="submit" className="btn" disabled={!form.consentAccepted}>Xác nhận Đặt lịch hẹn</button>
+          <button type="submit" className="btn">Xác nhận Đặt lịch hẹn</button>
         </form>
 
         {bookedResult && (

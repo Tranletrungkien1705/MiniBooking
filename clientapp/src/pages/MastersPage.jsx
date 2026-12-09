@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDate, fmtMoney } from '../api';
-import { Icon, Modal, PaginationBar, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDate, fmtMoney } from '../api';
+import { Icon, Modal, PaginationBar } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const SKILL_COLUMNS = ['Bảo dưỡng nhanh', 'Máy gầm', 'Điện & Chẩn đoán', 'Đồng sơn', 'Lốp & Cân chỉnh', 'EV', 'Bảo hành điện tử', 'Đổi trả NSX'];
 
@@ -478,6 +479,29 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
     }
   };
 
+  useVinaPageExport(
+    {
+      title: cfg.title,
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          cfg.title,
+          cfg.columns.map((c) => c.label),
+          (data.items || []).map((r) => cfg.columns.map((c) => (c.render ? String(c.render(r[c.key], r)) : String(r[c.key] ?? '')))),
+          `minibooking-master-${masterKey}`
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          cfg.title,
+          cfg.columns.map((c) => c.label),
+          (data.items || []).map((r) => cfg.columns.map((c) => (c.render ? String(c.render(r[c.key], r)) : String(r[c.key] ?? '')))),
+          `minibooking-master-${masterKey}`
+        )
+    },
+    [masterKey, cfg, data.items]
+  );
+
   return (
     <div>
       <div className="card">
@@ -487,12 +511,6 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
             <div className="muted">{cfg.subtitle}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <TableExportButtons
-              title={`Master_${masterKey}`}
-              columns={cfg.columns.map((c) => c.label)}
-              rows={(data.items || []).map((r) => cfg.columns.map((c) => (c.render ? String(c.render(r[c.key], r)) : String(r[c.key] ?? ''))))}
-              onToast={onToast}
-            />
             <button type="button" className="btn sm" onClick={() => openModal(null)}>
               <Icon name="plus" size={14} /> Thêm mới
             </button>

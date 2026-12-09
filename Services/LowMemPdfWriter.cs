@@ -95,7 +95,14 @@ public sealed class LowMemPdfWriter : IDisposable
         lock (FontLock)
         {
             if (_fontResolverInitialized) return;
-            GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            try
+            {
+                GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            }
+            catch (InvalidOperationException)
+            {
+                // FontResolver đã được đăng ký trước đó trên AppDomain
+            }
             _fontResolverInitialized = true;
         }
     }

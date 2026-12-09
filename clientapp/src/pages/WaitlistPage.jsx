@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDate, fmtDT } from '../api';
-import { Icon, Modal, PaginationBar, StatusBadge, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDate, fmtDT } from '../api';
+import { Icon, Modal, PaginationBar, StatusBadge } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refreshKey }) {
   const [waitlist, setWaitlist] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
@@ -106,6 +107,29 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
     }
   };
 
+  useVinaPageExport(
+    {
+      title: 'Hàng chờ Slot trống (Waitlist) & No-Show',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Hàng chờ Slot trống (Waitlist) & No-Show',
+          ['Mã WL', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Ngày mong muốn', 'Khung giờ', 'Ưu tiên', 'Trạng thái', 'Mã hẹn'],
+          (waitlist.items || []).map((w) => [w.code, w.customerName, w.phone, w.plate || '', w.serviceType, fmtDate(w.desiredDate), w.desiredTimeRange, w.priority, w.status, w.convertedBookingCode || '']),
+          'minibooking-hang-cho-waitlist'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Hàng chờ Slot trống (Waitlist) & No-Show',
+          ['Mã WL', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Ngày mong muốn', 'Khung giờ', 'Ưu tiên', 'Trạng thái', 'Mã hẹn'],
+          (waitlist.items || []).map((w) => [w.code, w.customerName, w.phone, w.plate || '', w.serviceType, fmtDate(w.desiredDate), w.desiredTimeRange, w.priority, w.status, w.convertedBookingCode || '']),
+          'minibooking-hang-cho-waitlist'
+        )
+    },
+    [waitlist.items]
+  );
+
   return (
     <div>
       <div className="card">
@@ -184,12 +208,6 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
               <option value="Converted">Đã xếp lịch hẹn</option>
               <option value="Cancelled">Đã hủy</option>
             </select>
-            <TableExportButtons
-              title="DanhSachChoWaitlist"
-              columns={['Mã WL', 'Khách hàng', 'SĐT', 'Biển số', 'Dịch vụ', 'Ngày mong muốn', 'Khung giờ', 'Ưu tiên', 'Trạng thái', 'Mã hẹn']}
-              rows={(waitlist.items || []).map((w) => [w.code, w.customerName, w.phone, w.plate || '', w.serviceType, fmtDate(w.desiredDate), w.desiredTimeRange, w.priority, w.status, w.convertedBookingCode || ''])}
-              onToast={onToast}
-            />
             <button type="button" className="btn sm" onClick={() => setShowAdd(true)}>
               <Icon name="plus" size={14} /> Thêm vào Waitlist
             </button>

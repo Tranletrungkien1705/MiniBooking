@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { downloadExport, fetchSession, loginSso, logoutSso, setAuthRequiredHandler } from './api';
+import { fetchSession, logoutSso, setAuthRequiredHandler } from './api';
 import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from './components/BookingModals';
 import { Icon, Modal } from './components/UiKit';
-import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer } from './vinacore-ui';
+import {
+  useVinaPageExportContext,
+  VinaCopilotDrawer,
+  VinaPageExportProvider
+} from './vinacore-ui';
 import AppointmentsPage from './pages/AppointmentsPage';
 import BiReportsPage from './pages/BiReportsPage';
 import CareRemindersPage from './pages/CareRemindersPage';
@@ -66,176 +70,23 @@ const NAV_GROUPS = [
   }
 ];
 
-const TOP_TABS = [
-  { to: '/', label: '1. Tiếp nhận & Slot (B1–B2)', match: (p) => ['/', '/appointments', '/test-drives', '/portal', '/dispatch'].includes(p) },
-  { to: '/notifications', label: '2. Nhắc hẹn & No-Show (B3–B5)', match: (p) => ['/notifications', '/care', '/waitlist'].includes(p) },
-  { to: '/recall-booking', label: '3. Recall, RO & BI (B6–B7)', match: (p) => ['/recall-booking', '/reports'].includes(p) },
-  { to: '/masters/bays', label: '4. Master Data (12)', match: (p) => p.startsWith('/masters/') }
-];
-
-function LoginModal({ notice, onClose, onSuccess }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPwd, setShowPwd] = useState(false);
-  const [consentTier1, setConsentTier1] = useState(true);
-  const [consentTier2, setConsentTier2] = useState(true);
-  const [consentAttempted, setConsentAttempted] = useState(false);
-  const [err, setErr] = useState(notice || '');
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setConsentAttempted(true);
-    if (!consentTier1) {
-      setErr('Vui lòng tích đồng ý Mức 1 theo NĐ 13/2023/NĐ-CP trước khi đăng nhập.');
-      return;
-    }
-    setErr('');
-    setBusy(true);
-    try {
-      await loginSso(email.trim(), password);
-      submitVinaConsent('', {
-        email: email.trim(),
-        fullName: email.trim().split('@')[0],
-        systemCode: 'MiniBooking',
-        consentProfileAndLogin: consentTier1,
-        consentPreferencesAndAiHistory: consentTier2
-      }).catch(() => {});
-      const sess = await fetchSession();
-      onSuccess(sess, email.trim());
-    } catch (ex) {
-      setErr(ex.message || 'Đăng nhập thất bại.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title="Đăng nhập MiniBooking (MiniSSO)"
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn ghost" onClick={onClose}>Đóng</button>
-          <button type="submit" form="ssoLoginForm" className="btn" disabled={busy || !consentTier1}>
-            {busy ? 'Đang xác thực...' : 'Đăng nhập'}
-          </button>
-        </>
-      }
-    >
-      <form id="ssoLoginForm" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="muted">Xác thực tài khoản doanh nghiệp qua hệ thống SSO tập trung</div>
-        <div>
-          <label>Email tài khoản *</label>
-          <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@minisso.dev" />
-        </div>
-        <div>
-          <label>Mật khẩu *</label>
-          <div className="pwd-wrap">
-            <input type={showPwd ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Nhập mật khẩu..." />
-            <button type="button" className="pwd-toggle" onClick={() => setShowPwd(!showPwd)} aria-label="Hiện hoặc ẩn mật khẩu">
-              {showPwd ? 'Ẩn' : 'Hiện'}
-            </button>
-          </div>
-        </div>
-        <VinaConsentCheckbox
-          consentProfileAndLogin={consentTier1}
-          consentPreferencesAndAiHistory={consentTier2}
-          onChangeTier1={setConsentTier1}
-          onChangeTier2={setConsentTier2}
-          showError={consentAttempted}
-          disabled={busy}
-        />
-        {err && <div className="flash err"><span>{err}</span></div>}
-      </form>
-    </Modal>
-  );
-}
-
-function PrivacyConsentModal({ session, onClose, onToast }) {
-  const [fullName, setFullName] = useState(session?.name || '');
-  const [email, setEmail] = useState(session?.email || '');
-  const [tier1, setTier1] = useState(false);
-  const [tier2, setTier2] = useState(false);
-  const [attempted, setAttempted] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setAttempted(true);
-    if (!tier1) return;
-    setBusy(true);
-    try {
-      await submitVinaConsent('', {
-        email: email.trim(),
-        fullName: fullName.trim(),
-        role: session?.roles?.[0] || 'User',
-        systemCode: 'MiniBooking',
-        consentProfileAndLogin: tier1,
-        consentPreferencesAndAiHistory: tier2
-      });
-      onToast(true, 'Đã lưu xác nhận đồng thuận dữ liệu cá nhân (NĐ 13/2023).');
-      onClose();
-    } catch (ex) {
-      onToast(false, ex.message || 'Không thể lưu đồng thuận.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title="Đồng thuận Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)"
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn ghost" onClick={onClose}>Đóng</button>
-          <button type="submit" form="privacyConsentForm" className="btn" disabled={busy || !tier1}>
-            {busy ? 'Đang lưu...' : 'Xác nhận Đồng thuận'}
-          </button>
-        </>
-      }
-    >
-      <form id="privacyConsentForm" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="form-grid">
-          <div>
-            <label>Họ và tên *</label>
-            <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nguyễn Văn An" />
-          </div>
-          <div>
-            <label>Email *</label>
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="an.nv@vinacore.vn" />
-          </div>
-        </div>
-        <VinaConsentCheckbox
-          consentProfileAndLogin={tier1}
-          consentPreferencesAndAiHistory={tier2}
-          onChangeTier1={setTier1}
-          onChangeTier2={setTier2}
-          showError={attempted}
-          disabled={busy}
-        />
-      </form>
-    </Modal>
-  );
-}
-
-export default function App() {
+function AppInner() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { exportConfig } = useVinaPageExportContext();
 
-  const [session, setSession] = useState({ authenticated: false, checked: false, name: null, email: null, roles: [] });
+  const [session, setSession] = useState({ authenticated: false, checked: false, name: null, email: null, tenant: null, roles: [] });
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
   const [masterExpanded, setMasterExpanded] = useState(false);
   const [toasts, setToasts] = useState([]);
-  const [loginModal, setLoginModal] = useState({ open: false, notice: '' });
-  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState('');
 
   const [newBookingPrefill, setNewBookingPrefill] = useState(null);
   const [detailCode, setDetailCode] = useState(null);
-  const [actionCtx, setActionCtx] = useState(null); // { appt, action }
+  const [actionCtx, setActionCtx] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const pushToast = (ok, text) => {
@@ -250,16 +101,28 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') setMobileNavOpen(false);
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false);
+        setAccountModalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const err = sp.get('sso_error');
+    if (err) {
+      pushToast(false, decodeURIComponent(err));
+      sp.delete('sso_error');
+      const qs = sp.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    }
+
     setAuthRequiredHandler((msg) => {
       setSession((s) => ({ ...s, authenticated: false }));
-      setLoginModal({ open: true, notice: msg });
+      if (msg) pushToast(false, msg);
     });
     fetchSession().then((s) => setSession({ ...s, checked: true }));
   }, []);
@@ -272,32 +135,56 @@ export default function App() {
     return { group: 'MiniBooking', label: 'Điều phối Xưởng' };
   }, [location.pathname]);
 
-  const handleGlobalExport = async (kind) => {
+  const ssoAuthority = session.ssoAuthority || 'https://minisso.onrender.com';
+  const ssoPortalUrl = session.ssoPortalUrl || `${ssoAuthority}/portal`;
+
+  const startSsoLogin = () => {
+    const base = session.ssoLoginUrl || '/api/auth/sso/login';
+    const returnTo = `${location.pathname}${location.search || ''}` || '/';
+    window.location.href = `${base}?returnTo=${encodeURIComponent(returnTo)}`;
+  };
+
+  const handleScreenExport = async (kind) => {
+    if (exportBusy) return;
+    if (!session.authenticated) {
+      startSsoLogin();
+      return;
+    }
+    const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf;
+    if (!handler) {
+      pushToast(false, `Màn hình "${currentNavItem.label}" đang tải dữ liệu để xuất ${kind.toUpperCase()}. Vui lòng thử lại sau giây lát.`);
+      return;
+    }
+    setExportBusy(kind);
     try {
-      if (kind === 'xlsx') {
-        await downloadExport('/api/v1/export/bookings.xlsx', `lich-hen-xuong-${new Date().toISOString().slice(0, 10)}.xlsx`);
-        pushToast(true, 'Đã tải xuống Excel tổng hợp (.xlsx)');
-      } else {
-        await downloadExport('/api/v1/export/bookings.pdf', `lich-hen-xuong-${new Date().toISOString().slice(0, 10)}.pdf`);
-        pushToast(true, 'Đã tải xuống Báo cáo PDF (.pdf)');
-      }
+      await handler();
+      pushToast(true, `Đã xuất ${kind === 'xlsx' ? 'Excel (.xlsx)' : 'PDF (.pdf)'}: ${exportConfig?.title || currentNavItem.label}`);
     } catch (e) {
-      if (e.message !== 'AUTH_REQUIRED') pushToast(false, e.message);
+      if (e?.message !== 'AUTH_REQUIRED') pushToast(false, e?.message || 'Xuất tệp thất bại.');
+    } finally {
+      setExportBusy('');
     }
   };
 
   const handleLogout = async () => {
-    await logoutSso();
-    setSession({ authenticated: false, checked: true, name: null, email: null, roles: [] });
-    pushToast(true, 'Đã đăng xuất');
+    setAccountModalOpen(false);
+    const res = await logoutSso();
+    if (res?.ssoLogoutUrl) {
+      window.location.href = res.ssoLogoutUrl;
+      return;
+    }
+    setSession((s) => ({ ...s, authenticated: false, checked: true, name: null, email: null, tenant: null, roles: [] }));
+    pushToast(true, 'Đã đăng xuất phiên làm việc.');
   };
 
   const isPublicPortal = location.pathname === '/portal';
   const showAuthGate = session.checked && !session.authenticated && !isPublicPortal;
+  const accountLabel = session.authenticated
+    ? `${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`
+    : 'Đăng nhập MiniSSO';
 
   return (
     <div className="mb-shell">
-      {/* Persistent Topbar on EVERY screen */}
       <header className="mb-topbar">
         <div className="mb-brand-wrap">
           <button
@@ -318,47 +205,53 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="mb-top-tabs">
-          {TOP_TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} className={() => `mb-top-tab ${t.match(location.pathname) ? 'active' : ''}`}>
-              {t.label}
-            </NavLink>
-          ))}
-        </nav>
+        <div className="mb-top-context">
+          <span className="mb-top-crumb-group">{currentNavItem.group}</span>
+          <span className="mb-top-crumb-sep">/</span>
+          <strong className="mb-top-crumb-title">{currentNavItem.label}</strong>
+        </div>
 
         <div className="mb-top-right">
-          <button type="button" className="mb-top-btn" onClick={() => handleGlobalExport('xlsx')} title="Xuất toàn bộ dữ liệu lịch hẹn, khoang, KTV ra Excel">
-            <Icon name="excel" size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="mb-top-btn" onClick={() => handleGlobalExport('pdf')} title="Xuất danh sách lịch hẹn ra PDF tiếng Việt">
-            <Icon name="pdf" size={14} /> In / Tải PDF
-          </button>
-          <button
-            type="button"
-            className="mb-top-btn primary"
-            onClick={() => (session.authenticated ? setNewBookingPrefill({}) : setLoginModal({ open: true, notice: 'Vui lòng đăng nhập để tạo lịch điều phối.' }))}
-          >
-            <Icon name="plus" size={14} /> Đặt lịch mới
-          </button>
+          {session.authenticated && !isPublicPortal && (
+            <>
+              <button
+                type="button"
+                className="mb-top-btn"
+                disabled={!!exportBusy || !exportConfig?.onExportExcel}
+                onClick={() => handleScreenExport('xlsx')}
+                title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentNavItem.label}`}
+              >
+                <Icon name="excel" size={14} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
+              </button>
+              <button
+                type="button"
+                className="mb-top-btn"
+                disabled={!!exportBusy || !exportConfig?.onExportPdf}
+                onClick={() => handleScreenExport('pdf')}
+                title={`In / Tải PDF · ${exportConfig?.title || currentNavItem.label}`}
+              >
+                <Icon name="pdf" size={14} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
+              </button>
+            </>
+          )}
+          {session.authenticated && (
+            <button
+              type="button"
+              className="mb-top-btn primary"
+              onClick={() => setNewBookingPrefill({})}
+            >
+              <Icon name="plus" size={14} /> Đặt lịch mới
+            </button>
+          )}
           <button
             type="button"
             className="mb-top-btn"
-            onClick={() => setPrivacyOpen(true)}
-            title="Đồng thuận Dữ liệu Cá nhân NĐ 13/2023"
+            onClick={() => (session.authenticated ? setAccountModalOpen(true) : startSsoLogin())}
           >
-            NĐ 13/2023
+            {accountLabel}
           </button>
-          {session.authenticated ? (
-            <>
-              <button type="button" className="mb-top-btn" onClick={() => pushToast(true, `Tài khoản: ${session.name || session.email}`)}>
-                {session.name || session.email || 'Tài khoản'}
-              </button>
-              <button type="button" className="mb-top-btn" onClick={handleLogout}>Đăng xuất</button>
-            </>
-          ) : (
-            <button type="button" className="mb-top-btn" onClick={() => setLoginModal({ open: true, notice: '' })}>
-              Đăng nhập
-            </button>
+          {session.authenticated && (
+            <button type="button" className="mb-top-btn" onClick={handleLogout}>Đăng xuất</button>
           )}
         </div>
       </header>
@@ -424,8 +317,10 @@ export default function App() {
             })}
           </div>
           <div className="mb-sidebar-foot">
-            <span>React 18 SPA</span>
-            <span className="mono">v2.0</span>
+            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
+              ← Cổng 39 App
+            </a>
+            <span className="mono">MiniBooking</span>
           </div>
         </aside>
 
@@ -446,21 +341,34 @@ export default function App() {
             {showAuthGate ? (
               <div className="card auth-gate">
                 <div className="login-hero-mark">MB</div>
-                <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>MiniBooking — Điều phối Lịch hẹn &amp; Công suất Xưởng</h2>
+                <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>MiniBooking — Xác thực tập trung MiniSSO</h2>
                 <p className="muted" style={{ margin: '0 0 18px' }}>
-                  Vui lòng đăng nhập tài khoản MiniSSO để truy cập Bảng điều hành Xưởng, Gantt Khoang/KTV, Master Data và Báo cáo BI.
+                  Đăng nhập một lần qua MiniSSO (OAuth2 / OIDC) để truy cập Bảng điều hành Xưởng, Gantt Khoang/KTV, Master Data và xuất báo cáo Excel/PDF theo màn hình.
                 </p>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="btn" onClick={() => setLoginModal({ open: true, notice: '' })}>
-                    Đăng nhập bằng Email &amp; Mật khẩu
+                  <button type="button" className="btn" onClick={startSsoLogin}>
+                    Đăng nhập tập trung qua MiniSSO
                   </button>
+                  <a
+                    className="btn ghost"
+                    href={`${ssoAuthority}/register`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Đăng ký tài khoản mới (Lần đầu)
+                  </a>
                   <button type="button" className="btn ghost" onClick={() => navigate('/portal')}>
                     Mở Cổng Đặt lịch Khách hàng (Công khai)
                   </button>
                 </div>
+                <div style={{ marginTop: 14 }}>
+                  <a href={ssoPortalUrl} target="_blank" rel="noreferrer" className="muted" style={{ textDecoration: 'underline' }}>
+                    ← Quay lại Cổng 39 Ứng dụng VinaCore
+                  </a>
+                </div>
               </div>
             ) : !session.checked ? (
-              <div className="card muted">Đang kiểm tra phiên làm việc...</div>
+              <div className="card muted">Đang kiểm tra phiên đăng nhập tập trung MiniSSO...</div>
             ) : (
               <Routes>
                 <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
@@ -492,7 +400,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* Toast notifications */}
       <div className="toast-box">
         {toasts.map((t) => (
           <div key={t.id} className={`flash ${t.ok ? 'ok' : 'err'}`}>
@@ -502,17 +409,40 @@ export default function App() {
         ))}
       </div>
 
-      {loginModal.open && (
-        <LoginModal
-          notice={loginModal.notice}
-          onClose={() => setLoginModal({ open: false, notice: '' })}
-          onSuccess={(sess, email) => {
-            setSession({ ...sess, checked: true });
-            setLoginModal({ open: false, notice: '' });
-            pushToast(true, `Xin chào ${sess.name || email}!`);
-            setRefreshKey((k) => k + 1);
-          }}
-        />
+      {accountModalOpen && (
+        <Modal
+          title="Tài khoản & Tổ chức (MiniSSO Tập trung)"
+          onClose={() => setAccountModalOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn danger sm" onClick={handleLogout}>
+                Đăng xuất SSO
+              </button>
+              <a
+                href={`${ssoAuthority}/privacy-consent`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn ghost sm"
+              >
+                Quản trị tài khoản &amp; NĐ 13
+              </a>
+              <button type="button" className="btn gray sm" onClick={() => setAccountModalOpen(false)}>
+                Đóng
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '125px 1fr', gap: 10, fontSize: 13 }}>
+            <span className="muted">Tổ chức (Tenant)</span>
+            <strong>{session.tenant || 'VinaCore'}</strong>
+            <span className="muted">Người dùng</span>
+            <span>{session.name || '—'}</span>
+            <span className="muted">Email</span>
+            <span>{session.email || '—'}</span>
+            <span className="muted">Vai trò</span>
+            <span className="mono">{(session.roles || []).join(', ') || 'User'}</span>
+          </div>
+        </Modal>
       )}
 
       {newBookingPrefill && (
@@ -544,18 +474,11 @@ export default function App() {
         />
       )}
 
-      {privacyOpen && (
-        <PrivacyConsentModal
-          session={session}
-          onClose={() => setPrivacyOpen(false)}
-          onToast={pushToast}
-        />
-      )}
-
       <VinaCopilotDrawer
         botName="BookingCopilot"
         providerLabel="Gemini 3.5 Flash"
         roleLabel={session.roles?.length ? session.roles.join(', ') : 'Tổng đài · Lễ tân xưởng · Sales'}
+        ssoLoginUrl={session.ssoLoginUrl || '/api/auth/sso/login'}
         suggestedPrompts={[
           'Kiểm tra khoang trống ngày mai tại xưởng VN001',
           'Danh sách hàng đợi No-Show và triệu hồi Recall',
@@ -566,5 +489,13 @@ export default function App() {
         onActionConfirmed={() => setRefreshKey((k) => k + 1)}
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <VinaPageExportProvider>
+      <AppInner />
+    </VinaPageExportProvider>
   );
 }

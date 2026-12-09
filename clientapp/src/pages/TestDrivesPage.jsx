@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtDT } from '../api';
-import { Icon, Modal, PaginationBar, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtDT } from '../api';
+import { Icon, Modal, PaginationBar } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const TD_STATUS_BADGE = {
   Scheduled: { label: 'Đã đặt', cls: 'info' },
@@ -105,6 +106,29 @@ export default function TestDrivesPage({ onToast, refreshKey }) {
     }
   };
 
+  useVinaPageExport(
+    {
+      title: 'Lịch đặt Lái thử Khách hàng',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Lịch đặt Lái thử Khách hàng',
+          ['Mã', 'Xe Demo', 'Model', 'Khách hàng', 'SĐT', 'GPLX', 'Bắt đầu', 'Kết thúc', 'ODO đi-về', 'Trạng thái'],
+          (data.items || []).map((b) => [b.code, b.vehicleCode, b.model, b.customerName, b.phone, b.driverLicenseNo || '', fmtDT(b.startAt), fmtDT(b.endAt), `${b.startOdoKm || 0}-${b.endOdoKm || ''}`, b.status]),
+          'minibooking-lich-lai-thu'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Lịch đặt Lái thử Khách hàng',
+          ['Mã', 'Xe Demo', 'Model', 'Khách hàng', 'SĐT', 'GPLX', 'Bắt đầu', 'Kết thúc', 'ODO đi-về', 'Trạng thái'],
+          (data.items || []).map((b) => [b.code, b.vehicleCode, b.model, b.customerName, b.phone, b.driverLicenseNo || '', fmtDT(b.startAt), fmtDT(b.endAt), `${b.startOdoKm || 0}-${b.endOdoKm || ''}`, b.status]),
+          'minibooking-lich-lai-thu'
+        )
+    },
+    [data.items]
+  );
+
   return (
     <div>
       <div className="card">
@@ -141,12 +165,6 @@ export default function TestDrivesPage({ onToast, refreshKey }) {
           <div>
             <h3 className="card-title">Lịch đặt Lái thử Khách hàng (Test-Drive Bookings)</h3>
           </div>
-          <TableExportButtons
-            title="DanhSachLaiThu"
-            columns={['Mã', 'Xe Demo', 'Model', 'Khách hàng', 'SĐT', 'GPLX', 'Bắt đầu', 'Kết thúc', 'ODO đi-về', 'Trạng thái']}
-            rows={(data.items || []).map((b) => [b.code, b.vehicleCode, b.model, b.customerName, b.phone, b.driverLicenseNo || '', fmtDT(b.startAt), fmtDT(b.endAt), `${b.startOdoKm || 0}-${b.endOdoKm || ''}`, b.status])}
-            onToast={onToast}
-          />
         </div>
 
         <div className="filter-bar">

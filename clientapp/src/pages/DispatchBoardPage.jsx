@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, fmtTime } from '../api';
-import { Icon, Modal, StatusBadge, TableExportButtons } from '../components/UiKit';
+import { api, exportTable, fmtTime } from '../api';
+import { Icon, Modal, StatusBadge } from '../components/UiKit';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
@@ -64,6 +65,29 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
     }
   };
 
+  useVinaPageExport(
+    {
+      title: `Điều phối Khoang dịch vụ & KTV (${date})`,
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          `Điều phối Khoang dịch vụ & KTV (${date})`,
+          ['Mã khoang', 'Tên khoang', 'Loại khoang', 'Công suất/slot', 'Số xe', 'Phút đặt', 'Tỷ lệ lấp đầy (%)'],
+          (board?.bays || []).map((b) => [b.code, b.name, b.bayType, b.capacityPerSlot, b.bookedCount, b.bookedMinutes, b.utilizationPct]),
+          `minibooking-dieu-phoi-khoang-${date}`
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          `Điều phối Khoang dịch vụ & KTV (${date})`,
+          ['Mã khoang', 'Tên khoang', 'Loại khoang', 'Công suất/slot', 'Số xe', 'Phút đặt', 'Tỷ lệ lấp đầy (%)'],
+          (board?.bays || []).map((b) => [b.code, b.name, b.bayType, b.capacityPerSlot, b.bookedCount, b.bookedMinutes, b.utilizationPct]),
+          `minibooking-dieu-phoi-khoang-${date}`
+        )
+    },
+    [board, date]
+  );
+
   return (
     <div>
       <div className="card">
@@ -85,12 +109,6 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
               <option value="VN003">VN003 - Quận 7</option>
             </select>
             <button type="button" className="btn sm danger" onClick={() => setBdOpen(true)}>Sự cố Khoang</button>
-            <TableExportButtons
-              title={`DieuPhoiKhoang_${date}`}
-              columns={['Mã khoang', 'Tên khoang', 'Loại khoang', 'Công suất/slot', 'Số xe', 'Phút đặt', 'Tỷ lệ lấp đầy (%)']}
-              rows={(board?.bays || []).map((b) => [b.code, b.name, b.bayType, b.capacityPerSlot, b.bookedCount, b.bookedMinutes, b.utilizationPct])}
-              onToast={onToast}
-            />
             <button type="button" className="btn sm" onClick={() => onOpenNew({ preferredAt: `${date}T09:00` })}>
               <Icon name="plus" size={14} /> Đặt lịch mới
             </button>

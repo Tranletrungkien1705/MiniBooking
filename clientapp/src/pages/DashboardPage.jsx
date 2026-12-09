@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, fmtDT, fmtMoney } from '../api';
-import { Icon, PaginationBar, StatusBadge, SvgBarChart, SvgDonutChart, TableExportButtons } from '../components/UiKit';
-import { VinaWorkflowMap } from '../vinacore-ui';
+import { api, exportTable, fmtDT, fmtMoney } from '../api';
+import { Icon, PaginationBar, StatusBadge, SvgBarChart, SvgDonutChart } from '../components/UiKit';
+import { useVinaPageExport, VinaWorkflowMap } from '../vinacore-ui';
 
 export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
   const nav = useNavigate();
@@ -32,6 +32,29 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
 
   const inProgressTotal = (stats?.checkedIn || 0) + (stats?.assigned || 0) + (stats?.inService || 0) + (stats?.qualityCheck || 0) + (stats?.readyForPickup || 0);
   const lateAndNoShow = (stats?.noShow || 0) + (stats?.latePending || 0);
+
+  useVinaPageExport(
+    {
+      title: 'Bảng điều hành Xưởng & Hàng đợi Lịch hẹn',
+      onExportExcel: () =>
+        exportTable(
+          'xlsx',
+          'Bảng điều hành Xưởng & Hàng đợi Lịch hẹn',
+          ['Mã hẹn', 'Khách hàng', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Khoang', 'KTV', 'Dự toán', 'Trạng thái'],
+          (appts.items || []).map((a) => [a.code, a.customerName, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.bayCode || '', a.engineer || '', a.estimatedCost, a.statusText]),
+          'minibooking-bang-dieu-hanh-xuong'
+        ),
+      onExportPdf: () =>
+        exportTable(
+          'pdf',
+          'Bảng điều hành Xưởng & Hàng đợi Lịch hẹn',
+          ['Mã hẹn', 'Khách hàng', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Khoang', 'KTV', 'Dự toán', 'Trạng thái'],
+          (appts.items || []).map((a) => [a.code, a.customerName, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.bayCode || '', a.engineer || '', a.estimatedCost, a.statusText]),
+          'minibooking-bang-dieu-hanh-xuong'
+        )
+    },
+    [appts.items]
+  );
 
   const workflowSteps = [
     {
@@ -191,12 +214,6 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
             <div className="muted">Nhấn vào dòng để xem Pipeline 8 bước &amp; lịch sử chuyển trạng thái</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <TableExportButtons
-              title="HangDoiLichHen"
-              columns={['Mã hẹn', 'Khách hàng', 'Biển số', 'Dịch vụ', 'Giờ hẹn', 'Khoang', 'KTV', 'Dự toán', 'Trạng thái']}
-              rows={(appts.items || []).map((a) => [a.code, a.customerName, a.plate || '', a.serviceType, fmtDT(a.preferredAt), a.bayCode || '', a.engineer || '', a.estimatedCost, a.statusText])}
-              onToast={onToast}
-            />
             <button type="button" className="btn sm" onClick={() => onOpenNew()}>
               <Icon name="plus" size={14} /> Đặt lịch mới
             </button>
