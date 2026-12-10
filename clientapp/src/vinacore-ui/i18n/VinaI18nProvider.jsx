@@ -7,7 +7,7 @@ const LANGS_CACHE_KEY = 'vc_i18n_langs_cache_v2';
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_SSO_ORIGIN =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SSO_ORIGIN) ||
-  'https://minisso-pw2f.onrender.com';
+  '';
 
 const I18nContext = createContext({
   lang: 'vi',
@@ -80,7 +80,22 @@ export function VinaI18nProvider({ children, ssoOrigin = '', defaultLang = 'vi' 
     return {};
   });
 
-  const base = resolveSsoApiOrigin(ssoOrigin);
+  const [sessionBase, setSessionBase] = useState('');
+  const explicitBase = resolveSsoApiOrigin(ssoOrigin);
+  const base = explicitBase || sessionBase;
+
+  useEffect(() => {
+    if (explicitBase) return undefined;
+    let alive = true;
+    fetch('/api/auth/session', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => {
+        const a = String((s && s.ssoAuthority) || '').replace(/\/+$/, '');
+        if (alive && a) setSessionBase(a);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [explicitBase]);
 
   const loadAll = useCallback(async (targetLang, bypassCache = false) => {
     const code = /^[a-z]{2,8}(-[a-z]{2,4})?$/i.test(String(targetLang || ''))

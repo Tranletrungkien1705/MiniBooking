@@ -140,8 +140,8 @@ function AppInner() {
     return { group: 'MiniBooking', label: 'Điều phối Xưởng' };
   }, [location.pathname]);
 
-  const ssoAuthority = session.ssoAuthority || 'https://minisso.onrender.com';
-  const ssoPortalUrl = session.ssoPortalUrl || `${ssoAuthority}/portal`;
+  const ssoAuthority = session.ssoAuthority || '';
+  const ssoPortalUrl = session.ssoPortalUrl || (ssoAuthority ? `${ssoAuthority}/portal` : '#');
 
   const startSsoLogin = () => {
     const base = session.ssoLoginUrl || '/api/auth/sso/login';
@@ -219,7 +219,7 @@ function AppInner() {
           <p className="muted" style={{ margin: '0 0 18px' }}>{ssoError}</p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a className="btn ghost" href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+            <a className="btn ghost" href={session.ssoRegisterUrl || (ssoAuthority ? `${ssoAuthority}/register` : '#')} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
           </div>
         </div>
       </div>
