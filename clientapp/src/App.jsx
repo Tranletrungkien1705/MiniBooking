@@ -5,6 +5,7 @@ import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from
 import { Icon, Modal } from './components/UiKit';
 import {
   useVinaPageExportContext,
+  VinaAppRail,
   VinaCopilotDrawer,
   VinaPageExportProvider
 } from './vinacore-ui';
@@ -234,7 +235,9 @@ function AppInner() {
   }
 
   return (
-    <div className="mb-shell">
+    <div style={{ display: 'flex', width: '100%', maxWidth: '100vw', overflowX: 'hidden' }}>
+    <VinaAppRail activeKey="SERVICE" />
+    <div className="mb-shell" style={{ flex: 1, minWidth: 0 }}>
       <header className="mb-topbar">
         <div className="mb-brand-wrap">
           <button
@@ -488,6 +491,7 @@ function AppInner() {
         welcomeMessage="Xin chào! Tôi là BookingCopilot — kiểm tra khoang/slot trống, hàng đợi No-Show/Recall và tạo lịch bảo dưỡng hoặc lái thử (qua Thẻ Xác Nhận)."
         onActionConfirmed={() => setRefreshKey((k) => k + 1)}
       />
+    </div>
     </div>
   );
 }
