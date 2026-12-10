@@ -106,7 +106,7 @@ body {
   .mb-sidebar.collapsed { width: 0; min-width: 0; padding: 0; border: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; }
 }
 .mb-sidebar { transition: width .18s ease, min-width .18s ease, opacity .18s ease; }
-.mb-nav-group-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; background: transparent; border: 0; cursor: pointer; text-align: left; font-family: inherit; padding: 0 8px 0 0; }
+.mb-nav-group-btn { min-height: 38px; width: 100%; display: flex; justify-content: space-between; align-items: center; background: transparent; border: 0; cursor: pointer; text-align: left; font-family: inherit; padding: 0 8px 0 0; }
 .mb-nav-group-btn:hover { color: var(--brand); }
 .mb-sidebar-head { padding: 11px 12px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mb-sidebar-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

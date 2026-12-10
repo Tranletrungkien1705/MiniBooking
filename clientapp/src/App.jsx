@@ -21,35 +21,35 @@ import TestDrivesPage from './pages/TestDrivesPage';
 import RecallBookingPage from './pages/RecallBookingPage';
 import NotificationsQueuePage from './pages/NotificationsQueuePage';
 
-const TIER_1 = '1. Tiếp nhận & Kiểm tra Slot (B1–B2)';
-const TIER_2 = '2. Xác nhận, Gantt & No-Show (B3–B5)';
-const TIER_3 = '3. Recall, Mở RO & Hiệu suất (B6–B7)';
-const TIER_4 = '4. Danh mục Master Data (12)';
+const TIER_1 = 'Tiếp nhận lịch hẹn';
+const TIER_2 = 'Nhắc hẹn & Theo dõi khách';
+const TIER_3 = 'Triệu hồi & Báo cáo';
+const TIER_4 = 'Danh mục dữ liệu';
 
 const NAV_GROUPS = [
   {
     group: TIER_1,
     items: [
-      { to: '/', label: 'Bảng điều hành Xưởng (7 Bước)', icon: 'dashboard' },
-      { to: '/appointments', label: 'B1 · Danh sách Lịch hẹn', icon: 'calendar' },
-      { to: '/test-drives', label: 'B1 · Đội xe Lái thử Demo', icon: 'car' },
-      { to: '/portal', label: 'B1 · Cổng Đặt lịch KH', icon: 'search' },
-      { to: '/dispatch', label: 'B2 · Kiểm tra Slot & Gantt Khoang', icon: 'grid' }
+      { to: '/', label: 'Tổng quan Xưởng', icon: 'dashboard' },
+      { to: '/appointments', label: 'Danh sách Lịch hẹn', icon: 'calendar' },
+      { to: '/test-drives', label: 'Xe Lái thử', icon: 'car' },
+      { to: '/portal', label: 'Cổng Đặt lịch Khách hàng', icon: 'search' },
+      { to: '/dispatch', label: 'Lịch Khoang & Kỹ thuật viên', icon: 'grid' }
     ]
   },
   {
     group: TIER_2,
     items: [
-      { to: '/notifications', label: 'B3 · Nhắc hẹn SMS / Zalo ZNS', icon: 'bell' },
-      { to: '/care', label: 'B3 · Nhắc bảo dưỡng & CSKH', icon: 'bell' },
-      { to: '/waitlist', label: 'B5 · Trễ hẹn, No-Show & Waitlist', icon: 'clock' }
+      { to: '/notifications', label: 'Nhắc hẹn qua SMS / Zalo', icon: 'bell' },
+      { to: '/care', label: 'Nhắc bảo dưỡng & Chăm sóc KH', icon: 'bell' },
+      { to: '/waitlist', label: 'Khách trễ, vắng & Hàng chờ', icon: 'clock' }
     ]
   },
   {
     group: TIER_3,
     items: [
-      { to: '/recall-booking', label: 'B6 · Kiểm tra Recall & Mở RO', icon: 'shield' },
-      { to: '/reports', label: 'B7 · Hiệu suất Khoang & Show-Up%', icon: 'chart' }
+      { to: '/recall-booking', label: 'Kiểm tra Triệu hồi & Mở lệnh sửa chữa', icon: 'shield' },
+      { to: '/reports', label: 'Hiệu suất Khoang & Tỷ lệ khách đến', icon: 'chart' }
     ]
   },
   {
@@ -60,7 +60,7 @@ const NAV_GROUPS = [
       { to: '/masters/shifts', label: 'Ca trực Kỹ thuật viên', icon: 'clock' },
       { to: '/masters/services', label: 'Gói Dịch vụ & Định mức', icon: 'layers' },
       { to: '/masters/dealers', label: 'Chi nhánh & Xưởng 3S', icon: 'building' },
-      { to: '/masters/care-templates', label: 'Mẫu CSKH (5k/10k/20k)', icon: 'bell' },
+      { to: '/masters/care-templates', label: 'Mẫu Chăm sóc KH (5k/10k/20k)', icon: 'bell' },
       { to: '/masters/advisors', label: 'Cố vấn Dịch vụ (CVDV)', icon: 'users' },
       { to: '/masters/customers', label: 'Khách hàng Dịch vụ', icon: 'users' },
       { to: '/masters/vehicles', label: 'Phương tiện / VIN / Recall', icon: 'car' },
@@ -81,10 +81,7 @@ function AppInner() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
   const [ssoError, setSsoError] = useState('');
-  const [openGroups, setOpenGroups] = useState(() => {
-    const active = NAV_GROUPS.find((g) => g.items.some((it) => it.to === window.location.pathname));
-    return [(active || NAV_GROUPS[0]).group];
-  });
+  const [openGroups, setOpenGroups] = useState([]);
   const [toasts, setToasts] = useState([]);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState('');
@@ -195,12 +192,6 @@ function AppInner() {
     const base = session?.ssoLoginUrl || '/api/auth/sso/login';
     window.location.assign(`${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }, [needsRedirect, session?.ssoLoginUrl]);
-
-  // keep the active route's group open; open all groups while filtering
-  useEffect(() => {
-    const active = NAV_GROUPS.find((g) => g.items.some((it) => it.to === location.pathname));
-    if (active) setOpenGroups((prev) => (prev.includes(active.group) ? prev : [...prev, active.group]));
-  }, [location.pathname]);
 
   const toggleGroup = (name) =>
     setOpenGroups((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
@@ -342,7 +333,7 @@ function AppInner() {
           </div>
           <div className="mb-sidebar-foot">
             <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
-              ← Cổng 39 App
+              ← Cổng ứng dụng
             </a>
             <span className="mono">MiniBooking</span>
           </div>
@@ -366,7 +357,7 @@ function AppInner() {
                   <Icon name="pdf" size={13} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
                 </button>
               )}
-              <button type="button" className="btn xs ghost" onClick={() => navigate('/dispatch')}>Gantt Khoang &amp; KTV</button>
+              <button type="button" className="btn xs ghost" onClick={() => navigate('/dispatch')}>Lịch Khoang &amp; Kỹ thuật viên</button>
               <button type="button" className="btn xs ghost" onClick={() => navigate('/portal')}>Cổng Khách hàng</button>
             </div>
           </div>
