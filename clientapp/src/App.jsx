@@ -7,6 +7,7 @@ import {
   useVinaPageExportContext,
   VinaAppRail,
   VinaCopilotDrawer,
+  VinaLanguageSwitcher,
   VinaPageExportProvider
 } from './vinacore-ui';
 import AppointmentsPage from './pages/AppointmentsPage';
@@ -265,6 +266,7 @@ function AppInner() {
         </div>
 
         <div className="mb-top-right">
+          <VinaLanguageSwitcher />
           <button
             type="button"
             className="mb-top-btn"

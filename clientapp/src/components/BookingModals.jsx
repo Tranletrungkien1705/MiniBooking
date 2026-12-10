@@ -169,7 +169,7 @@ export function NewBookingModal({ onClose, onSaved, onToast, prefill = {} }) {
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>
             <input type="checkbox" checked={form.consentAccepted} onChange={(e) => setForm({ ...form, consentAccepted: e.target.checked })} />
-            Khách đồng ý xử lý dữ liệu cá nhân (NĐ 13 / 2026)
+            Khách đồng ý xử lý dữ liệu cá nhân (NĐ 13/2023)
           </label>
         </div>
         <div style={{ marginTop: 10 }}>

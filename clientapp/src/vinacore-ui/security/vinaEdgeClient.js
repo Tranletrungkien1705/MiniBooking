@@ -4,7 +4,7 @@
  * - Performs POST /edge/handshake once per ~100s (cached in memory, single-flight deduped).
  * - Encrypts JSON payloads with AES-256-GCM + AAD = METHOD|UPSTREAM_PATH|EPOCH|SID.
  * - Decrypts Edge-encrypted JSON responses transparently back into standard Response objects.
- * - Automatically falls back to plaintext fetch() when running directly on localhost or *.onrender.com
+ * - Automatically falls back to plaintext fetch() when running directly on localhost
  *   or when no Cloudflare Edge Gateway handshake endpoint is present.
  */
 
@@ -70,7 +70,7 @@ export function isDirectOriginEnvironment(requestUrl, opts = {}) {
       : 'https://localhost';
     const targetUrl = new URL(String(requestUrl), baseOrigin);
     const host = (opts.edgeBaseUrl ? new URL(opts.edgeBaseUrl).hostname : targetUrl.hostname).toLowerCase();
-    return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com');
+    return host === 'localhost' || host === '127.0.0.1';
   } catch {
     return true;
   }
