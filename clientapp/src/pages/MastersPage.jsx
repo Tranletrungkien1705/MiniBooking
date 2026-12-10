@@ -275,8 +275,8 @@ const MASTER_CONFIGS = {
       { key: 'blockScope', label: 'Phạm vi', type: 'select', options: ['Theo khoang', 'Toàn xưởng'], default: 'Theo khoang' },
       { key: 'bayCode', label: 'Mã khoang (nếu theo khoang)' },
       { key: 'blockType', label: 'Loại chặn', type: 'select', options: ['Bảo trì cầu nâng', 'Lễ Tết', 'Đào tạo', 'Sự kiện'], default: 'Bảo trì cầu nâng' },
-      { key: 'startDateTime', label: 'Từ ngày giờ', type: 'datetime-local' },
-      { key: 'endDateTime', label: 'Đến ngày giờ', type: 'datetime-local' },
+      { key: 'startDateTime', label: 'Từ ngày giờ *', type: 'datetime-local', required: true, default: `${new Date().toISOString().slice(0, 10)}T08:00` },
+      { key: 'endDateTime', label: 'Đến ngày giờ *', type: 'datetime-local', required: true, default: `${new Date().toISOString().slice(0, 10)}T12:00` },
       { key: 'reason', label: 'Lý do chi tiết *', required: true },
       { key: 'active', label: 'Đang hiệu lực', type: 'checkbox', default: true }
     ]
@@ -327,7 +327,7 @@ const MASTER_CONFIGS = {
       { key: 'overrideBayCode', label: 'Khoang gán', mono: true }
     ],
     fields: [
-      { key: 'workDate', label: 'Ngày làm việc *', type: 'date', default: new Date().toISOString().slice(0, 10) },
+      { key: 'workDate', label: 'Ngày làm việc *', type: 'date', required: true, default: new Date().toISOString().slice(0, 10) },
       { key: 'dealerCode', label: 'Chi nhánh', default: 'VN001' },
       { key: 'engineerCode', label: 'Mã KTV *', required: true },
       { key: 'engineerName', label: 'Họ tên KTV *', required: true },
@@ -443,6 +443,7 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
     cfg.fields.forEach((f) => {
       if (row && row[f.key] !== undefined && row[f.key] !== null) {
         if (f.type === 'datetime-local') init[f.key] = String(row[f.key]).slice(0, 16);
+        else if (f.type === 'date') init[f.key] = String(row[f.key]).slice(0, 10);
         else init[f.key] = row[f.key];
       } else {
         init[f.key] = f.default !== undefined ? f.default : (f.type === 'checkbox' ? false : '');
@@ -651,7 +652,7 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
                   <label>{f.label}</label>
                   <input
                     type={f.type || 'text'}
-                    step={f.step}
+                    step={f.step ?? (f.type === 'number' ? 'any' : undefined)}
                     required={!!f.required}
                     disabled={isEdit && !!f.editLocked}
                     value={formState[f.key] ?? ''}
