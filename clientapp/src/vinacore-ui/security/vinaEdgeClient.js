@@ -70,7 +70,7 @@ export function isDirectOriginEnvironment(requestUrl, opts = {}) {
       : 'https://localhost';
     const targetUrl = new URL(String(requestUrl), baseOrigin);
     const host = (opts.edgeBaseUrl ? new URL(opts.edgeBaseUrl).hostname : targetUrl.hostname).toLowerCase();
-    return host === 'localhost' || host === '127.0.0.1';
+    return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com');
   } catch {
     return true;
   }
