@@ -5,10 +5,12 @@ import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from
 import { Icon, Modal } from './components/UiKit';
 import {
   useVinaPageExportContext,
-  VinaAppRail,
+  VinaAppSwitcherButton,
   VinaCopilotDrawer,
   VinaLanguageSwitcher,
-  VinaPageExportProvider
+  VinaNotifBell,
+  VinaPageExportProvider,
+  VinaRowDetailHost
 } from './vinacore-ui';
 import AppointmentsPage from './pages/AppointmentsPage';
 import BiReportsPage from './pages/BiReportsPage';
@@ -30,6 +32,7 @@ const TIER_4 = 'Danh mục dữ liệu';
 const NAV_GROUPS = [
   {
     group: TIER_1,
+    icon: 'calendar',
     items: [
       { to: '/', label: 'Tổng quan Xưởng', icon: 'dashboard' },
       { to: '/appointments', label: 'Danh sách Lịch hẹn', icon: 'calendar' },
@@ -40,6 +43,7 @@ const NAV_GROUPS = [
   },
   {
     group: TIER_2,
+    icon: 'bell',
     items: [
       { to: '/notifications', label: 'Nhắc hẹn qua SMS / Zalo', icon: 'bell' },
       { to: '/care', label: 'Nhắc bảo dưỡng & Chăm sóc KH', icon: 'bell' },
@@ -48,6 +52,7 @@ const NAV_GROUPS = [
   },
   {
     group: TIER_3,
+    icon: 'chart',
     items: [
       { to: '/recall-booking', label: 'Kiểm tra Triệu hồi & Mở lệnh sửa chữa', icon: 'shield' },
       { to: '/reports', label: 'Hiệu suất Khoang & Tỷ lệ khách đến', icon: 'chart' }
@@ -55,6 +60,7 @@ const NAV_GROUPS = [
   },
   {
     group: TIER_4,
+    icon: 'layers',
     items: [
       { to: '/masters/bays', label: 'Khoang dịch vụ & Cầu nâng', icon: 'wrench' },
       { to: '/masters/engineers', label: 'Kỹ thuật viên & Kỹ năng', icon: 'users' },
@@ -82,7 +88,7 @@ function AppInner() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
   const [ssoError, setSsoError] = useState('');
-  const [openGroups, setOpenGroups] = useState([]);
+  const [openGroups, setOpenGroups] = useState({});
   const [toasts, setToasts] = useState([]);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState('');
@@ -195,7 +201,7 @@ function AppInner() {
   }, [needsRedirect, session?.ssoLoginUrl]);
 
   const toggleGroup = (name) =>
-    setOpenGroups((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
+    setOpenGroups((prev) => ({ ...prev, [name]: !prev[name] }));
 
   // export only on tabular / report screens that registered handlers
   const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/reports'];
@@ -227,119 +233,144 @@ function AppInner() {
   }
 
   return (
-    <div style={{ display: 'flex', width: '100%', maxWidth: '100vw', overflowX: 'hidden' }}>
-    <VinaAppRail activeKey="SERVICE" />
-    <div className="mb-shell" style={{ flex: 1, minWidth: 0 }}>
-      <header className="mb-topbar">
-        <div className="mb-brand-wrap">
-          <button
-            type="button"
-            className="vc-hamburger-btn mb-hamburger"
-            onClick={() => setMobileNavOpen((v) => !v)}
-            aria-label="Mở menu"
-            aria-expanded={mobileNavOpen}
-          >
-            ☰
-          </button>
-          <button
-            type="button"
-            className="mb-top-btn mb-desktop-collapse"
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            aria-label="Thu gọn / Mở rộng menu"
-            title="Thu gọn / Mở rộng menu"
-          >
-            {sidebarCollapsed ? '☰' : '⇄'}
-          </button>
+    <div className="vc-shell mb-shell-root">
+      <VinaRowDetailHost />
+      {mobileNavOpen && (
+        <div
+          className="vc-mobile-backdrop mobile-nav-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`mb-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}
+        aria-label="Điều hướng MiniBooking"
+      >
+        <div className="mb-sidebar-head">
           <div className="mb-brand" onClick={() => navigate('/')}>
             <div className="mb-brand-mark">MB</div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="mb-brand-name">MiniBooking</div>
-              <div className="mb-brand-sub">Điều phối Lịch hẹn &amp; Công suất Xưởng</div>
+              <div className="mb-brand-sub">Điều phối Lịch hẹn &amp; Xưởng</div>
             </div>
           </div>
-        </div>
-
-        <div className="mb-top-context">
-          <span className="mb-top-crumb-group">{currentNavItem.group}</span>
-          <span className="mb-top-crumb-sep">/</span>
-          <strong className="mb-top-crumb-title">{currentNavItem.label}</strong>
-        </div>
-
-        <div className="mb-top-right">
-          <VinaLanguageSwitcher />
           <button
             type="button"
-            className="mb-top-btn"
-            onClick={() => (session.authenticated ? setAccountModalOpen(true) : startSsoLogin())}
-          >
-            {accountLabel}
-          </button>
-          {session.authenticated && (
-            <button type="button" className="mb-top-btn" onClick={handleLogout}>Đăng xuất</button>
-          )}
-        </div>
-      </header>
-
-      <div className="mb-body">
-        {mobileNavOpen && (
-          <div
-            className="vc-mobile-backdrop mobile-nav-backdrop"
+            className="mb-collapse-btn mb-mobile-close"
             onClick={() => setMobileNavOpen(false)}
-            aria-hidden="true"
+            aria-label="Đóng menu"
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+
+        <div className="mb-sidebar-search">
+          <input
+            type="text"
+            value={navFilter}
+            onChange={(e) => setNavFilter(e.target.value)}
+            placeholder="Lọc nhanh menu..."
+            aria-label="Lọc nhanh menu..."
           />
-        )}
-        <aside className={`mb-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
-          <div className="mb-sidebar-head">
-            <span className="mb-sidebar-title">Danh mục Nghiệp vụ</span>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button type="button" className="mb-collapse-btn mb-mobile-close" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu">
-                ✕
-              </button>
+        </div>
+
+        <nav className="mb-subnav">
+          {NAV_GROUPS.map((g) => {
+            const q = navFilter.trim().toLowerCase();
+            const items = q
+              ? g.items.filter((it) => it.label.toLowerCase().includes(q))
+              : g.items;
+            if (items.length === 0) return null;
+            const isExpanded = Boolean(q) || Boolean(openGroups[g.group]);
+            return (
+              <div key={g.group} className="mb-nav-section">
+                <button
+                  type="button"
+                  className="mb-nav-group-btn"
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleGroup(g.group)}
+                >
+                  <span className="mb-nav-group-label">
+                    <span className="mb-nav-group-ico" aria-hidden="true"><Icon name={g.icon} size={15} /></span>
+                    <span>{g.group}</span>
+                  </span>
+                  <span className="mb-nav-group-chev" aria-hidden="true">
+                    <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={15} />
+                  </span>
+                </button>
+                {isExpanded && items.map((it) => (
+                  <NavLink
+                    key={it.to}
+                    to={it.to}
+                    end={it.to === '/'}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={({ isActive }) => `mb-sublink${isActive ? ' active' : ''}`}
+                  >
+                    <span className="mb-sublink-ico" aria-hidden="true"><Icon name={it.icon} size={15} /></span>
+                    <span>{it.label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="mb-sidebar-foot">
+          <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
+            ← Cổng ứng dụng
+          </a>
+          <span className="mono">MiniBooking</span>
+        </div>
+      </aside>
+
+      <div className="vc-main-wrap mb-main-wrap">
+        <header className="vc-topbar mb-topbar">
+          <div className="vc-topbar-left mb-brand-wrap">
+            <button
+              type="button"
+              className="vc-hamburger-btn mb-hamburger"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-label="Mở menu"
+              aria-expanded={mobileNavOpen}
+            >
+              <Icon name="menu" size={18} />
+            </button>
+            <button
+              type="button"
+              className="vc-sidebar-toggle-btn mb-desktop-collapse"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+            >
+              <Icon name={sidebarCollapsed ? 'panel-left-open' : 'panel-left-close'} size={17} />
+            </button>
+            <VinaAppSwitcherButton />
+            <div className="mb-top-context">
+              <span className="mb-top-crumb-group">{currentNavItem.group}</span>
+              <span className="mb-top-crumb-sep">/</span>
+              <strong className="mb-top-crumb-title">{currentNavItem.label}</strong>
             </div>
           </div>
-          <div className="mb-sidebar-search">
-            <input value={navFilter} onChange={(e) => setNavFilter(e.target.value)} placeholder="Lọc nhanh menu..." />
+
+          <div className="vc-topbar-actions mb-top-right">
+            <VinaNotifBell />
+            <VinaLanguageSwitcher />
+            <button
+              type="button"
+              className="mb-top-btn mb-account-btn"
+              onClick={() => (session.authenticated ? setAccountModalOpen(true) : startSsoLogin())}
+            >
+              {accountLabel}
+            </button>
+            {session.authenticated && (
+              <button type="button" className="mb-top-btn mb-logout-btn" onClick={handleLogout} title="Đăng xuất">
+                <Icon name="logout" size={15} />
+                <span className="mb-btn-label">Đăng xuất</span>
+              </button>
+            )}
           </div>
-          <div className="mb-subnav">
-            {NAV_GROUPS.map((g) => {
-              const items = g.items.filter((it) => !navFilter.trim() || it.label.toLowerCase().includes(navFilter.trim().toLowerCase()));
-              if (items.length === 0) return null;
-              const isOpen = Boolean(navFilter.trim()) || openGroups.includes(g.group);
-              const isExpanded = isOpen;
-              return (
-                <div key={g.group}>
-                  <button
-                    type="button"
-                    className="mb-nav-group mb-nav-group-btn"
-                    aria-expanded={isOpen}
-                    onClick={() => toggleGroup(g.group)}
-                  >
-                    <span>{g.group}</span>
-                    <span>{isOpen ? '▾' : '▸'}</span>
-                  </button>
-                  {isExpanded && items.map((it) => (
-                    <NavLink
-                      key={it.to}
-                      to={it.to}
-                      end={it.to === '/'}
-                      onClick={() => setMobileNavOpen(false)}
-                      className={({ isActive }) => `mb-sublink ${isActive ? 'active' : ''}`}
-                    >
-                      <Icon name={it.icon} size={15} />
-                      <span>{it.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-          <div className="mb-sidebar-foot">
-            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
-              ← Cổng ứng dụng
-            </a>
-            <span className="mono">MiniBooking</span>
-          </div>
-        </aside>
+        </header>
 
         <main className="mb-main">
           <div className="mb-subbar">
@@ -484,7 +515,6 @@ function AppInner() {
         welcomeMessage="Xin chào! Tôi là BookingCopilot — kiểm tra khoang/slot trống, hàng đợi No-Show/Recall và tạo lịch bảo dưỡng hoặc lái thử (qua Thẻ Xác Nhận)."
         onActionConfirmed={() => setRefreshKey((k) => k + 1)}
       />
-    </div>
     </div>
   );
 }
