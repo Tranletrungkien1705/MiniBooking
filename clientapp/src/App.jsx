@@ -151,8 +151,8 @@ function AppInner() {
 
   const startSsoLogin = () => {
     const base = session.ssoLoginUrl || '/api/auth/sso/login';
-    const returnTo = `${location.pathname}${location.search || ''}` || '/';
-    window.location.href = `${base}?returnTo=${encodeURIComponent(returnTo)}`;
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}` || '/';
+    window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`);
   };
 
   const handleScreenExport = async (kind) => {
@@ -193,12 +193,42 @@ function AppInner() {
     ? `${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`
     : 'Đăng nhập MiniSSO';
 
-  const needsRedirect = !isPublicPortal && session.checked && !session.authenticated && !ssoError;
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1';
+        } catch {
+          return false;
+        }
+      })()
+  );
+
   useEffect(() => {
-    if (!needsRedirect) return;
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried'); } catch {}
+      return;
+    }
+    if (isPublicPortal || !session.checked) return;
     const base = session?.ssoLoginUrl || '/api/auth/sso/login';
-    window.location.assign(`${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
-  }, [needsRedirect, session?.ssoLoginUrl]);
+    const go = () =>
+      window.location.assign(
+        `${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`
+      );
+    if (!ssoError) {
+      go();
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch {}
+          go();
+        }, 1200);
+        return () => clearTimeout(t);
+      }
+    } catch {}
+  }, [isPublicPortal, session.checked, session.authenticated, session?.ssoLoginUrl, ssoError]);
 
   const toggleGroup = (name) =>
     setOpenGroups((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -209,7 +239,7 @@ function AppInner() {
   const canExcel = isExportScreen && !!exportConfig?.onExportExcel;
   const canPdf = isExportScreen && !!exportConfig?.onExportPdf;
 
-  if (!isPublicPortal && (!session.checked || (!session.authenticated && !ssoError))) {
+  if (!isPublicPortal && (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying)))) {
     return (
       <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
         <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
@@ -224,8 +254,7 @@ function AppInner() {
           <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>MiniBooking — Xác thực tập trung MiniSSO</h2>
           <p className="muted" style={{ margin: '0 0 18px' }}>{ssoError}</p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a className="btn ghost" href={session.ssoRegisterUrl || (ssoAuthority ? `${ssoAuthority}/register` : '#')} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập qua MiniSSO</button>
           </div>
         </div>
       </div>
