@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, exportTable, fmtDate, fmtDT } from '../api';
 import { Icon, Modal, PaginationBar, StatusBadge } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
 
 export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refreshKey }) {
+  const navigate = useNavigate();
   const [waitlist, setWaitlist] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
   const [noShowList, setNoShowList] = useState([]);
   const [lateList, setLateList] = useState([]);
@@ -139,7 +141,7 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
             <div className="muted">Chủ động chuyển No-Show để nhả khoang, dời lịch khách trễ hoặc lấp slot trống từ Hàng chờ Waitlist</div>
           </div>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" data-no-row-detail="true">
           <table>
             <thead>
               <tr>
@@ -155,40 +157,48 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
               {lateList.length === 0 && noShowList.length === 0 && (
                 <tr><td colSpan={6} className="muted">Hiện không có lịch trễ hẹn hay No-Show cần xử lý.</td></tr>
               )}
-              {lateList.map((a) => (
-                <tr key={`late-${a.code}`}>
-                  <td className="mono" style={{ cursor: 'pointer' }} onClick={() => onOpenDetail?.(a.code)}><strong>{a.code}</strong></td>
-                  <td><strong>{a.customerName}</strong><div className="muted mono">{a.phone}</div></td>
-                  <td>{a.serviceType}<div className="muted">{a.bayCode || 'Chưa gán khoang'}</div></td>
-                  <td className="tnum">{fmtDT(a.preferredAt)}</td>
-                  <td><span className="badge warning">Quá giờ hẹn ({a.status})</span></td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                      {onOpenAction && <button type="button" className="btn xs ghost" onClick={() => onOpenAction(a, 'reschedule')}>Dời lịch</button>}
-                      <button type="button" className="btn xs danger" onClick={() => markNoShow(a.code)}>Đánh dấu No-Show</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {noShowList.map((a) => (
-                <tr key={`ns-${a.code}`}>
-                  <td className="mono" style={{ cursor: 'pointer' }} onClick={() => onOpenDetail?.(a.code)}><strong>{a.code}</strong></td>
-                  <td><strong>{a.customerName}</strong><div className="muted mono">{a.phone}</div></td>
-                  <td>{a.serviceType}<div className="muted">{a.bayCode || 'Đã nhả slot'}</div></td>
-                  <td className="tnum">{fmtDT(a.preferredAt)}</td>
-                  <td><StatusBadge status={a.status} /></td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                      <button type="button" className="btn xs info" onClick={() => reopenNoShow(a.code)}>Mở lại lịch</button>
-                      {waitlist.items.some((w) => w.status === 'Waiting') && (
-                        <button type="button" className="btn xs success" onClick={() => setPromoteItem(waitlist.items.find((w) => w.status === 'Waiting'))}>
-                          Lấp chỗ từ Waitlist
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {lateList.map((a) => {
+                const openLate = () => navigate(`/waitlist/${encodeURIComponent(a.code)}`, { state: { appointment: a } });
+                return (
+                  <tr key={`late-${a.code}`} data-no-row-detail="true" onClick={openLate} style={{ cursor: 'pointer' }}>
+                    <td className="mono"><strong>{a.code}</strong></td>
+                    <td><strong>{a.customerName}</strong><div className="muted mono">{a.phone}</div></td>
+                    <td>{a.serviceType}<div className="muted">{a.bayCode || 'Chưa gán khoang'}</div></td>
+                    <td className="tnum">{fmtDT(a.preferredAt)}</td>
+                    <td><span className="badge warning">Quá giờ hẹn ({a.status})</span></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn xs ghost" onClick={openLate}>Chi tiết →</button>
+                        {onOpenAction && <button type="button" className="btn xs ghost" onClick={() => onOpenAction(a, 'reschedule')}>Dời lịch</button>}
+                        <button type="button" className="btn xs danger" onClick={() => markNoShow(a.code)}>Đánh dấu No-Show</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {noShowList.map((a) => {
+                const openNs = () => navigate(`/waitlist/${encodeURIComponent(a.code)}`, { state: { appointment: a } });
+                return (
+                  <tr key={`ns-${a.code}`} data-no-row-detail="true" onClick={openNs} style={{ cursor: 'pointer' }}>
+                    <td className="mono"><strong>{a.code}</strong></td>
+                    <td><strong>{a.customerName}</strong><div className="muted mono">{a.phone}</div></td>
+                    <td>{a.serviceType}<div className="muted">{a.bayCode || 'Đã nhả slot'}</div></td>
+                    <td className="tnum">{fmtDT(a.preferredAt)}</td>
+                    <td><StatusBadge status={a.status} /></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn xs ghost" onClick={openNs}>Chi tiết →</button>
+                        <button type="button" className="btn xs info" onClick={() => reopenNoShow(a.code)}>Mở lại lịch</button>
+                        {waitlist.items.some((w) => w.status === 'Waiting') && (
+                          <button type="button" className="btn xs success" onClick={() => setPromoteItem(waitlist.items.find((w) => w.status === 'Waiting'))}>
+                            Lấp chỗ từ Waitlist
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -214,7 +224,7 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
           </div>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap" data-no-row-detail="true">
           <table>
             <thead>
               <tr>
@@ -231,28 +241,32 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
             </thead>
             <tbody>
               {waitlist.items.length === 0 && <tr><td colSpan={9} className="muted">Chưa có khách trong hàng chờ.</td></tr>}
-              {waitlist.items.map((w) => (
-                <tr key={w.id}>
-                  <td className="mono"><strong>{w.code}</strong></td>
-                  <td><div><strong>{w.customerName}</strong></div><div className="muted mono">{w.phone}</div></td>
-                  <td className="mono">{w.plate || '—'}</td>
-                  <td>{w.serviceType}</td>
-                  <td><div>{fmtDate(w.desiredDate)}</div><div className="muted">{w.desiredTimeRange}</div></td>
-                  <td><span className={`badge ${w.priority === 1 ? 'danger' : 'info'}`}>Mức {w.priority}</span></td>
-                  <td><StatusBadge status={w.status} /></td>
-                  <td className="mono">{w.convertedBookingCode || '—'}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      {(w.status === 'Waiting' || w.status === 'Offered') && (
-                        <>
-                          <button type="button" className="btn xs success" onClick={() => setPromoteItem(w)}>Xếp lịch ngay</button>
-                          <button type="button" className="btn xs danger" onClick={() => cancelEntry(w.id)}>Hủy</button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {waitlist.items.map((w) => {
+                const openWl = () => navigate(`/waitlist/${encodeURIComponent(w.code || w.id)}`, { state: { waitlistItem: w } });
+                return (
+                  <tr key={w.id} data-no-row-detail="true" onClick={openWl} style={{ cursor: 'pointer' }}>
+                    <td className="mono"><strong>{w.code}</strong></td>
+                    <td><div><strong>{w.customerName}</strong></div><div className="muted mono">{w.phone}</div></td>
+                    <td className="mono">{w.plate || '—'}</td>
+                    <td>{w.serviceType}</td>
+                    <td><div>{fmtDate(w.desiredDate)}</div><div className="muted">{w.desiredTimeRange}</div></td>
+                    <td><span className={`badge ${w.priority === 1 ? 'danger' : 'info'}`}>Mức {w.priority}</span></td>
+                    <td><StatusBadge status={w.status} /></td>
+                    <td className="mono">{w.convertedBookingCode || '—'}</td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn xs ghost" onClick={openWl}>Chi tiết →</button>
+                        {(w.status === 'Waiting' || w.status === 'Offered') && (
+                          <>
+                            <button type="button" className="btn xs success" onClick={() => setPromoteItem(w)}>Xếp lịch ngay</button>
+                            <button type="button" className="btn xs danger" onClick={() => cancelEntry(w.id)}>Hủy</button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <PaginationBar
@@ -270,7 +284,7 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
         <div className="card-header">
           <h3 className="card-title">Nhật ký Dời lịch, Hủy lịch &amp; Audit Trail gần nhất</h3>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" data-no-row-detail="true">
           <table>
             <thead>
               <tr>
@@ -285,7 +299,12 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
             </thead>
             <tbody>
               {(audits.items || []).map((l) => (
-                <tr key={l.id}>
+                <tr
+                  key={l.id}
+                  data-no-row-detail="true"
+                  onClick={() => l.entityCode && onOpenDetail?.(l.entityCode)}
+                  style={{ cursor: l.entityCode ? 'pointer' : undefined }}
+                >
                   <td className="tnum">{fmtDT(l.createdAt)}</td>
                   <td className="mono"><strong>{l.entityCode}</strong></td>
                   <td><span className="badge primary">{l.action}</span></td>

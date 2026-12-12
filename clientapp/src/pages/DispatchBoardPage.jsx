@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, exportTable, fmtTime } from '../api';
 import { Icon, Modal, StatusBadge } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
@@ -6,6 +7,7 @@ import { useVinaPageExport } from '../vinacore-ui';
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
 export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
+  const navigate = useNavigate();
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dealer, setDealer] = useState('');
   const [viewMode, setViewMode] = useState('bay'); // 'bay' | 'tech'
@@ -144,9 +146,14 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
 
               {board.bays.map((b) => (
                 <React.Fragment key={b.code}>
-                  <div className="gantt-bay-cell">
+                  <div
+                    className="gantt-bay-cell"
+                    style={{ cursor: 'pointer' }}
+                    title={`Mở chi tiết điều phối khoang ${b.code}`}
+                    onClick={() => navigate(`/dispatch/${encodeURIComponent(b.code)}?date=${encodeURIComponent(date)}`)}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong className="mono">{b.code}</strong>
+                      <strong className="mono" style={{ color: 'var(--brand)' }}>{b.code} →</strong>
                       <span className={`badge ${b.maintenanceStatus !== 'Ready' ? 'danger' : b.utilizationPct >= 80 ? 'warning' : 'primary'}`}>
                         {b.maintenanceStatus !== 'Ready' ? b.maintenanceStatus : `${b.utilizationPct}%`}
                       </span>
@@ -188,9 +195,14 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
 
               {(board.engineers || []).map((eng) => (
                 <React.Fragment key={eng.code}>
-                  <div className="gantt-bay-cell">
+                  <div
+                    className="gantt-bay-cell"
+                    style={{ cursor: 'pointer' }}
+                    title={`Mở chi tiết lịch KTV ${eng.name}`}
+                    onClick={() => navigate(`/dispatch/${encodeURIComponent(eng.code)}?date=${encodeURIComponent(date)}`)}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong className="mono">{eng.code}</strong>
+                      <strong className="mono" style={{ color: 'var(--brand)' }}>{eng.code} →</strong>
                       <span className={`badge ${eng.allocationPct >= 90 ? 'danger' : eng.allocationPct >= 60 ? 'warning' : 'success'}`}>{eng.allocationPct}%</span>
                     </div>
                     <div style={{ fontSize: 12, fontWeight: 600 }}>{eng.name}</div>
@@ -224,20 +236,26 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
             <h3 className="card-title">Điều phối Kỹ thuật viên &amp; Tải công việc ({date})</h3>
             <span className="muted">{board?.engineers?.length || 0} KTV trực</span>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap" data-no-row-detail="true">
             <table>
-              <thead><tr><th>KTV / Tổ</th><th>Kỹ năng</th><th>Ca trực</th><th>Số ca</th><th>Phút giao / Định mức</th><th>Tải (%)</th></tr></thead>
+              <thead><tr><th>KTV / Tổ</th><th>Kỹ năng</th><th>Ca trực</th><th>Số ca</th><th>Phút giao / Định mức</th><th>Tải (%)</th><th>Chi tiết</th></tr></thead>
               <tbody>
-                {(board?.engineers || []).map((e) => (
-                  <tr key={e.code}>
-                    <td><div><strong>{e.name}</strong></div><div className="muted mono">{e.code} · {e.defaultBayCode || '—'}</div></td>
-                    <td><div>{e.skill}</div><span className="badge info">{e.skillLevel}</span></td>
-                    <td className="tnum">{e.shiftTime}</td>
-                    <td className="tnum"><strong>{e.jobs}</strong></td>
-                    <td className="tnum">{e.assignedMinutes} / {e.dailyStdMinutes}p</td>
-                    <td><span className={`badge ${e.allocationPct >= 90 ? 'danger' : e.allocationPct >= 60 ? 'warning' : 'success'}`}>{e.allocationPct}%</span></td>
-                  </tr>
-                ))}
+                {(board?.engineers || []).map((e) => {
+                  const openTech = () => navigate(`/dispatch/${encodeURIComponent(e.code)}?date=${encodeURIComponent(date)}`);
+                  return (
+                    <tr key={e.code} data-no-row-detail="true" onClick={openTech} style={{ cursor: 'pointer' }}>
+                      <td><div><strong>{e.name}</strong></div><div className="muted mono">{e.code} · {e.defaultBayCode || '—'}</div></td>
+                      <td><div>{e.skill}</div><span className="badge info">{e.skillLevel}</span></td>
+                      <td className="tnum">{e.shiftTime}</td>
+                      <td className="tnum"><strong>{e.jobs}</strong></td>
+                      <td className="tnum">{e.assignedMinutes} / {e.dailyStdMinutes}p</td>
+                      <td><span className={`badge ${e.allocationPct >= 90 ? 'danger' : e.allocationPct >= 60 ? 'warning' : 'success'}`}>{e.allocationPct}%</span></td>
+                      <td onClick={(ev) => ev.stopPropagation()}>
+                        <button type="button" className="btn xs ghost" onClick={openTech}>Chi tiết →</button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -247,21 +265,29 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
           <div className="card-header">
             <h3 className="card-title">Lịch hẹn chưa gán Khoang / KTV ({board?.unassigned?.length || 0})</h3>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap" data-no-row-detail="true">
             <table>
               <thead><tr><th>Mã hẹn</th><th>Khách / Xe</th><th>Dịch vụ</th><th>Giờ hẹn</th><th>Trạng thái</th><th>Điều phối</th></tr></thead>
               <tbody>
                 {(board?.unassigned || []).length === 0 && <tr><td colSpan={6} className="muted">Tất cả lịch ngày {date} đã được phân khoang &amp; KTV.</td></tr>}
-                {(board?.unassigned || []).map((a) => (
-                  <tr key={a.code}>
-                    <td className="mono"><strong>{a.code}</strong></td>
-                    <td><div>{a.customerName}</div><div className="muted mono">{a.plate || a.phone}</div></td>
-                    <td>{a.serviceType}</td>
-                    <td className="tnum">{fmtTime(a.preferredAt)}</td>
-                    <td><StatusBadge status={a.status} /></td>
-                    <td><button type="button" className="btn xs info" onClick={() => onOpenAction(a, a.status === 'Requested' ? 'confirm' : 'assign')}>Gán Khoang/KTV</button></td>
-                  </tr>
-                ))}
+                {(board?.unassigned || []).map((a) => {
+                  const openApptDispatch = () => navigate(`/dispatch/${encodeURIComponent(a.code)}?date=${encodeURIComponent(date)}`);
+                  return (
+                    <tr key={a.code} data-no-row-detail="true" onClick={openApptDispatch} style={{ cursor: 'pointer' }}>
+                      <td className="mono"><strong>{a.code}</strong></td>
+                      <td><div>{a.customerName}</div><div className="muted mono">{a.plate || a.phone}</div></td>
+                      <td>{a.serviceType}</td>
+                      <td className="tnum">{fmtTime(a.preferredAt)}</td>
+                      <td><StatusBadge status={a.status} /></td>
+                      <td onClick={(ev) => ev.stopPropagation()}>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn xs ghost" onClick={openApptDispatch}>Chi tiết →</button>
+                          <button type="button" className="btn xs info" onClick={() => onOpenAction(a, a.status === 'Requested' ? 'confirm' : 'assign')}>Gán Khoang/KTV</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

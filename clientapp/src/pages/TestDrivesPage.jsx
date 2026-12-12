@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, exportTable, fmtDT } from '../api';
 import { Icon, Modal, PaginationBar } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
@@ -13,6 +14,7 @@ const TD_STATUS_BADGE = {
 };
 
 export default function TestDrivesPage({ onToast, refreshKey }) {
+  const navigate = useNavigate();
   const [vehicles, setVehicles] = useState([]);
   const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [status, setStatus] = useState('');
@@ -90,15 +92,12 @@ export default function TestDrivesPage({ onToast, refreshKey }) {
   };
 
   const act = async (b, action) => {
+    if (action === 'complete') {
+      navigate(`/test-drives/${encodeURIComponent(b.code)}?tab=handover`, { state: { booking: b } });
+      return;
+    }
     try {
-      let body = {};
-      if (action === 'complete') {
-        const odo = window.prompt('Nhập ODO trả xe (km):', String((b.startOdoKm || 0) + 15));
-        if (!odo) return;
-        const rating = window.prompt('Đánh giá khách hàng (1-5 sao):', '5');
-        body = { odoKm: Number(odo), feedbackRating: Number(rating || 5), note: 'Hoàn tất lái thử an toàn' };
-      }
-      await api(`/api/v1/test-drives/${encodeURIComponent(b.code)}/${action}`, { method: 'POST', body });
+      await api(`/api/v1/test-drives/${encodeURIComponent(b.code)}/${action}`, { method: 'POST', body: {} });
       onToast(true, `Đã cập nhật lịch lái thử ${b.code} (${action})`);
       load();
     } catch (err) {
@@ -186,7 +185,7 @@ export default function TestDrivesPage({ onToast, refreshKey }) {
           <button type="button" className="btn sm" onClick={() => { setPage(1); load(); }}>Lọc</button>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap" data-no-row-detail="true">
           <table>
             <thead>
               <tr>
@@ -205,8 +204,9 @@ export default function TestDrivesPage({ onToast, refreshKey }) {
               {!loading && data.items.length === 0 && <tr><td colSpan={8} className="muted">Chưa có lịch lái thử.</td></tr>}
               {data.items.map((b) => {
                 const badge = TD_STATUS_BADGE[b.status] || { label: b.status, cls: 'secondary' };
+                const openDetail = () => navigate(`/test-drives/${encodeURIComponent(b.code)}`, { state: { booking: b } });
                 return (
-                  <tr key={b.code}>
+                  <tr key={b.code} data-no-row-detail="true" onClick={openDetail} style={{ cursor: 'pointer' }}>
                     <td className="mono"><strong>{b.code}</strong><div className="muted">{b.dealerCode}</div></td>
                     <td><strong>{b.vehicleCode}</strong><div className="muted">{b.model}</div></td>
                     <td><strong>{b.customerName}</strong><div className="muted mono">{b.phone}</div></td>
@@ -214,8 +214,9 @@ export default function TestDrivesPage({ onToast, refreshKey }) {
                     <td className="tnum">{fmtDT(b.startAt)}<div className="muted">→ {fmtDT(b.endAt)}</div></td>
                     <td className="tnum">{b.startOdoKm || '—'} → {b.endOdoKm || '—'} km {b.feedbackRating ? `· ★${b.feedbackRating}` : ''}</td>
                     <td><span className={`badge ${badge.cls}`}>{badge.label}</span></td>
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn xs ghost" onClick={openDetail}>Chi tiết →</button>
                         {b.status === 'Scheduled' && <button type="button" className="btn xs info" onClick={() => act(b, 'confirm')}>Xác nhận</button>}
                         {(b.status === 'Scheduled' || b.status === 'Confirmed') && <button type="button" className="btn xs" onClick={() => act(b, 'start')}>Giao xe</button>}
                         {(b.status === 'Confirmed' || b.status === 'InProgress') && <button type="button" className="btn xs success" onClick={() => act(b, 'complete')}>Trả xe</button>}

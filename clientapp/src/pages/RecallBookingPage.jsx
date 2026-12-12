@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, exportTable, fmtDT } from '../api';
 import { Icon, Modal, PaginationBar } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
 
 export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast, refreshKey }) {
+  const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState([]);
   const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [roQueue, setRoQueue] = useState([]);
@@ -111,15 +113,22 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
           {campaigns.map((c) => (
-            <div key={c.campaignCode} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', background: '#fff' }}>
+            <div
+              key={c.campaignCode}
+              onClick={() => navigate(`/recalls/${encodeURIComponent(c.campaignCode)}`, { state: { campaign: c } })}
+              style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', background: '#fff', cursor: 'pointer' }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong className="mono">{c.campaignCode}</strong>
                 <span className={`badge ${c.severity === 'Safety' ? 'danger' : 'info'}`}>{c.severity}</span>
               </div>
               <div style={{ fontWeight: 700, fontSize: 13, margin: '4px 0' }}>{c.title}</div>
               <div className="muted">{c.modelScope} · {c.estimatedMinutes}p · Kit: {c.partsKitCode || 'N/A'}</div>
-              <div style={{ fontSize: 12, marginTop: 6 }}>
-                Ảnh hưởng: <strong>{c.affectedCount}</strong> · Đã đặt hẹn: <strong>{c.bookedCount}</strong> · Xong: <strong style={{ color: 'var(--ok)' }}>{c.completedCount}</strong>
+              <div style={{ fontSize: 12, marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span>
+                  Ảnh hưởng: <strong>{c.affectedCount}</strong> · Đã đặt hẹn: <strong>{c.bookedCount}</strong> · Xong: <strong style={{ color: 'var(--ok)' }}>{c.completedCount}</strong>
+                </span>
+                <span style={{ color: 'var(--brand)', fontWeight: 600 }}>Chi tiết →</span>
               </div>
             </div>
           ))}
@@ -151,7 +160,7 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
           <button type="button" className="btn sm" onClick={() => { setPage(1); load(); }}>Lọc</button>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap" data-no-row-detail="true">
           <table>
             <thead>
               <tr><th>Chiến dịch</th><th>Số khung VIN</th><th>Khách hàng / SĐT</th><th>Biển số</th><th>Lịch hẹn Xưởng</th><th>Trạng thái</th><th>Thao tác</th></tr>
@@ -159,22 +168,26 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
             <tbody>
               {loading && <tr><td colSpan={7} className="muted">Đang tải danh sách VIN triệu hồi...</td></tr>}
               {!loading && data.items.length === 0 && <tr><td colSpan={7} className="muted">Không có bản ghi phù hợp.</td></tr>}
-              {data.items.map((it) => (
-                <tr key={it.id}>
-                  <td className="mono"><strong>{it.campaignCode}</strong></td>
-                  <td className="mono">{it.vin}</td>
-                  <td><strong>{it.customerName}</strong><div className="muted mono">{it.phone}</div></td>
-                  <td className="mono">{it.plate || '—'}</td>
-                  <td>{it.appointmentCode ? <span className="badge primary mono">{it.appointmentCode}</span> : <span className="muted">Chưa đặt</span>}{it.bookedAt && <div className="muted">{fmtDT(it.bookedAt)}</div>}</td>
-                  <td><span className={`badge ${it.status === 'Completed' ? 'success' : it.status === 'Booked' ? 'info' : 'warning'}`}>{it.status}</span></td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      {it.status === 'PendingContact' && <button type="button" className="btn xs" onClick={() => setBookItem(it)}>Đặt lịch Xưởng</button>}
-                      {it.status !== 'Completed' && <button type="button" className="btn xs success" onClick={() => completeItem(it.id)}>Hoàn tất</button>}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {data.items.map((it) => {
+                const openRecallDetail = () => navigate(`/recalls/${encodeURIComponent(it.id)}`, { state: { recallItem: it } });
+                return (
+                  <tr key={it.id} data-no-row-detail="true" onClick={openRecallDetail} style={{ cursor: 'pointer' }}>
+                    <td className="mono"><strong>{it.campaignCode}</strong></td>
+                    <td className="mono">{it.vin}</td>
+                    <td><strong>{it.customerName}</strong><div className="muted mono">{it.phone}</div></td>
+                    <td className="mono">{it.plate || '—'}</td>
+                    <td>{it.appointmentCode ? <span className="badge primary mono">{it.appointmentCode}</span> : <span className="muted">Chưa đặt</span>}{it.bookedAt && <div className="muted">{fmtDT(it.bookedAt)}</div>}</td>
+                    <td><span className={`badge ${it.status === 'Completed' ? 'success' : it.status === 'Booked' ? 'info' : 'warning'}`}>{it.status}</span></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn xs ghost" onClick={openRecallDetail}>Chi tiết →</button>
+                        {it.status === 'PendingContact' && <button type="button" className="btn xs" onClick={() => setBookItem(it)}>Đặt lịch Xưởng</button>}
+                        {it.status !== 'Completed' && <button type="button" className="btn xs success" onClick={() => completeItem(it.id)}>Hoàn tất</button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <PaginationBar page={data.page} pageSize={data.pageSize} total={data.total} totalPages={data.totalPages} onPageChange={setPage} onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }} />
@@ -211,7 +224,7 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
             <div className="muted">Kiểm tra chéo VIN/Biển số xe vào xưởng với chiến dịch triệu hồi trước khi mở RO &amp; gán Khoang/KTV</div>
           </div>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" data-no-row-detail="true">
           <table>
             <thead>
               <tr>
@@ -228,9 +241,13 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
               {roQueue.length === 0 && <tr><td colSpan={7} className="muted">Chưa có xe chờ mở RO.</td></tr>}
               {roQueue.map((a) => {
                 const matchedRecall = (data.items || []).find((r) => r.status !== 'Completed' && ((a.vin && r.vin === a.vin) || (a.plate && r.plate === a.plate)));
+                const openTarget = () =>
+                  matchedRecall
+                    ? navigate(`/recalls/${encodeURIComponent(matchedRecall.id)}`, { state: { recallItem: matchedRecall } })
+                    : onOpenDetail?.(a.code);
                 return (
-                  <tr key={a.code}>
-                    <td className="mono" style={{ cursor: 'pointer' }} onClick={() => onOpenDetail?.(a.code)}><strong>{a.code}</strong></td>
+                  <tr key={a.code} data-no-row-detail="true" onClick={openTarget} style={{ cursor: 'pointer' }}>
+                    <td className="mono"><strong>{a.code}</strong></td>
                     <td><strong>{a.customerName}</strong><div className="muted mono">{a.plate || '—'} · {a.vin || 'Chưa có VIN'}</div></td>
                     <td>{a.serviceType}</td>
                     <td className="mono"><strong>{a.roNo || 'Chưa cấp RO'}</strong></td>
@@ -242,8 +259,9 @@ export default function RecallBookingPage({ onOpenAction, onOpenDetail, onToast,
                       )}
                     </td>
                     <td><span className="badge info">{a.status}</span></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 5 }}>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn xs ghost" onClick={openTarget}>Chi tiết →</button>
                         {a.status === 'Confirmed' && onOpenAction && (
                           <button type="button" className="btn xs" onClick={() => onOpenAction(a, 'checkin')}>Check-in &amp; Mở RO</button>
                         )}

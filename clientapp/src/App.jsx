@@ -18,11 +18,15 @@ import BiReportsPage from './pages/BiReportsPage';
 import CareRemindersPage from './pages/CareRemindersPage';
 import DashboardPage from './pages/DashboardPage';
 import DispatchBoardPage from './pages/DispatchBoardPage';
+import DispatchDetailPage from './pages/DispatchDetailPage';
 import MastersPage from './pages/MastersPage';
 import PortalPage from './pages/PortalPage';
 import WaitlistPage from './pages/WaitlistPage';
+import WaitlistDetailPage from './pages/WaitlistDetailPage';
 import TestDrivesPage from './pages/TestDrivesPage';
+import TestDriveDetailPage from './pages/TestDriveDetailPage';
 import RecallBookingPage from './pages/RecallBookingPage';
+import RecallDetailPage from './pages/RecallDetailPage';
 import NotificationsQueuePage from './pages/NotificationsQueuePage';
 
 const TIER_1 = 'Tiếp nhận lịch hẹn';
@@ -138,6 +142,29 @@ function AppInner() {
       const code = decodeURIComponent(location.pathname.slice('/appointments/'.length));
       return { group: TIER_1, label: `Hồ sơ Lịch hẹn ${code}` };
     }
+    if (location.pathname.startsWith('/test-drives/')) {
+      const id = decodeURIComponent(location.pathname.slice('/test-drives/'.length));
+      return { group: TIER_1, label: `Hồ sơ Lái thử ${id}` };
+    }
+    if (location.pathname.startsWith('/dispatch/')) {
+      const id = decodeURIComponent(location.pathname.slice('/dispatch/'.length));
+      return { group: TIER_1, label: `Chi tiết Điều phối ${id}` };
+    }
+    if (location.pathname.startsWith('/waitlist/')) {
+      const id = decodeURIComponent(location.pathname.slice('/waitlist/'.length));
+      return { group: TIER_2, label: `Hồ sơ Hàng chờ ${id}` };
+    }
+    if (location.pathname === '/recalls') {
+      return { group: TIER_3, label: 'Kiểm tra Triệu hồi & Mở lệnh sửa chữa' };
+    }
+    if (location.pathname.startsWith('/recalls/')) {
+      const id = decodeURIComponent(location.pathname.slice('/recalls/'.length));
+      return { group: TIER_3, label: `Hồ sơ Triệu hồi ${id}` };
+    }
+    if (location.pathname.startsWith('/recall-booking/')) {
+      const id = decodeURIComponent(location.pathname.slice('/recall-booking/'.length));
+      return { group: TIER_3, label: `Hồ sơ Triệu hồi ${id}` };
+    }
     for (const g of NAV_GROUPS) {
       const found = g.items.find((it) => it.to === location.pathname);
       if (found) return { group: g.group, label: found.label };
@@ -243,8 +270,16 @@ function AppInner() {
   ), []);
 
   // export only on tabular / report screens that registered handlers
-  const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/reports'];
-  const isExportScreen = EXPORT_ROUTES.includes(location.pathname) || location.pathname.startsWith('/masters/') || location.pathname.startsWith('/appointments/');
+  const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/recalls', '/reports'];
+  const isExportScreen =
+    EXPORT_ROUTES.includes(location.pathname) ||
+    location.pathname.startsWith('/masters/') ||
+    location.pathname.startsWith('/appointments/') ||
+    location.pathname.startsWith('/test-drives/') ||
+    location.pathname.startsWith('/recalls/') ||
+    location.pathname.startsWith('/recall-booking/') ||
+    location.pathname.startsWith('/dispatch/') ||
+    location.pathname.startsWith('/waitlist/');
   const canExcel = isExportScreen && !!exportConfig?.onExportExcel;
   const canPdf = isExportScreen && !!exportConfig?.onExportPdf;
 
@@ -333,9 +368,15 @@ function AppInner() {
             <Route path="/appointments/new" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/appointments/:code" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/dispatch/:id" element={<DispatchDetailPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/test-drives" element={<TestDrivesPage onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/test-drives/:id" element={<TestDriveDetailPage onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/recall-booking" element={<RecallBookingPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/recall-booking/:id" element={<RecallDetailPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
+            <Route path="/recalls" element={<RecallBookingPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/recalls/:id" element={<RecallDetailPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/waitlist" element={<WaitlistPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/waitlist/:id" element={<WaitlistDetailPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
