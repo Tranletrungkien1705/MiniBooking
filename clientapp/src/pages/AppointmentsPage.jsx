@@ -142,7 +142,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
         <button type="button" className="btn sm" onClick={() => { setPage(1); load(); }}>Tìm kiếm</button>
       </div>
 
-      <div className="table-wrap">
+      <div className="table-wrap" data-no-row-detail="true">
         <table>
           <thead>
             <tr>
@@ -162,7 +162,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
             {loading && <tr><td colSpan={10} className="muted">Đang tải danh sách...</td></tr>}
             {!loading && data.items.length === 0 && <tr><td colSpan={10} className="muted">Không có lịch hẹn nào khớp bộ lọc.</td></tr>}
             {data.items.map((a) => (
-              <tr key={a.code} onClick={() => onOpenDetail(a.code)} style={{ cursor: 'pointer' }}>
+              <tr key={a.code} data-no-row-detail="true" onClick={() => onOpenDetail(a.code)} style={{ cursor: 'pointer' }}>
                 <td>
                   <div className="mono"><strong>{a.code}</strong></div>
                   <div className="muted" style={{ fontSize: 11 }}>{a.dealerCode} · {a.channelCode}</div>
@@ -195,6 +195,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
                 <td><StatusBadge status={a.status} /></td>
                 <td onClick={(e) => e.stopPropagation()}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    <button type="button" className="btn xs ghost" onClick={() => onOpenDetail(a.code)}>Hồ sơ →</button>
                     {a.status === 'Requested' && (
                       <button type="button" className="btn xs info" onClick={() => onOpenAction(a, 'confirm')}>Xác nhận</button>
                     )}

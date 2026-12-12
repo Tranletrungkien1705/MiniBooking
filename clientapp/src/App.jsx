@@ -13,6 +13,7 @@ import {
   VinaRowDetailHost
 } from './vinacore-ui';
 import AppointmentsPage from './pages/AppointmentsPage';
+import AppointmentDetailPage from './pages/AppointmentDetailPage';
 import BiReportsPage from './pages/BiReportsPage';
 import CareRemindersPage from './pages/CareRemindersPage';
 import DashboardPage from './pages/DashboardPage';
@@ -139,6 +140,13 @@ function AppInner() {
   }, []);
 
   const currentNavItem = useMemo(() => {
+    if (location.pathname === '/appointments/new') {
+      return { group: TIER_1, label: 'Đặt lịch hẹn mới' };
+    }
+    if (location.pathname.startsWith('/appointments/')) {
+      const code = decodeURIComponent(location.pathname.slice('/appointments/'.length));
+      return { group: TIER_1, label: `Hồ sơ Lịch hẹn ${code}` };
+    }
     for (const g of NAV_GROUPS) {
       const found = g.items.find((it) => it.to === location.pathname);
       if (found) return { group: g.group, label: found.label };
@@ -235,7 +243,7 @@ function AppInner() {
 
   // export only on tabular / report screens that registered handlers
   const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/reports'];
-  const isExportScreen = EXPORT_ROUTES.includes(location.pathname) || location.pathname.startsWith('/masters/');
+  const isExportScreen = EXPORT_ROUTES.includes(location.pathname) || location.pathname.startsWith('/masters/') || location.pathname.startsWith('/appointments/');
   const canExcel = isExportScreen && !!exportConfig?.onExportExcel;
   const canPdf = isExportScreen && !!exportConfig?.onExportPdf;
 
@@ -427,12 +435,14 @@ function AppInner() {
           <div className="content-body">
             {(
               <Routes>
-                <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/appointments/new" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
+                <Route path="/appointments/:code" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
+                <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/test-drives" element={<TestDrivesPage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/recall-booking" element={<RecallBookingPage onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/waitlist" element={<WaitlistPage onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/recall-booking" element={<RecallBookingPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+                <Route path="/waitlist" element={<WaitlistPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
                 <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
