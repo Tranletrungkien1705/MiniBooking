@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchSession, logoutSso, setAuthRequiredHandler } from './api';
 import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from './components/BookingModals';
 import { Icon, Modal } from './components/UiKit';
 import {
   useVinaPageExportContext,
-  VinaAppSwitcherButton,
   VinaCopilotDrawer,
   VinaLanguageSwitcher,
   VinaNotifBell,
   VinaPageExportProvider,
   VinaRowDetailHost
 } from './vinacore-ui';
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx';
 import AppointmentsPage from './pages/AppointmentsPage';
 import AppointmentDetailPage from './pages/AppointmentDetailPage';
 import BiReportsPage from './pages/BiReportsPage';
@@ -26,55 +26,55 @@ import RecallBookingPage from './pages/RecallBookingPage';
 import NotificationsQueuePage from './pages/NotificationsQueuePage';
 
 const TIER_1 = 'Tiếp nhận lịch hẹn';
-const TIER_2 = 'Nhắc hẹn & Theo dõi khách';
+const TIER_2 = 'Nhắc hẹn & Theo dõi';
 const TIER_3 = 'Triệu hồi & Báo cáo';
-const TIER_4 = 'Danh mục dữ liệu';
+const TIER_4 = 'Danh mục';
 
 const NAV_GROUPS = [
   {
+    id: 'booking',
     group: TIER_1,
-    icon: 'calendar',
     items: [
-      { to: '/', label: 'Tổng quan Xưởng', icon: 'dashboard' },
-      { to: '/appointments', label: 'Danh sách Lịch hẹn', icon: 'calendar' },
-      { to: '/test-drives', label: 'Xe Lái thử', icon: 'car' },
-      { to: '/portal', label: 'Cổng Đặt lịch Khách hàng', icon: 'search' },
-      { to: '/dispatch', label: 'Lịch Khoang & Kỹ thuật viên', icon: 'grid' }
+      { to: '/', label: 'Tổng quan Xưởng' },
+      { to: '/appointments', label: 'Danh sách Lịch hẹn' },
+      { to: '/test-drives', label: 'Xe Lái thử' },
+      { to: '/portal', label: 'Cổng Đặt lịch Khách hàng' },
+      { to: '/dispatch', label: 'Lịch Khoang & Kỹ thuật viên' }
     ]
   },
   {
+    id: 'care',
     group: TIER_2,
-    icon: 'bell',
     items: [
-      { to: '/notifications', label: 'Nhắc hẹn qua SMS / Zalo', icon: 'bell' },
-      { to: '/care', label: 'Nhắc bảo dưỡng & Chăm sóc KH', icon: 'bell' },
-      { to: '/waitlist', label: 'Khách trễ, vắng & Hàng chờ', icon: 'clock' }
+      { to: '/notifications', label: 'Nhắc hẹn qua SMS / Zalo' },
+      { to: '/care', label: 'Nhắc bảo dưỡng & Chăm sóc KH' },
+      { to: '/waitlist', label: 'Khách trễ, vắng & Hàng chờ' }
     ]
   },
   {
+    id: 'recall',
     group: TIER_3,
-    icon: 'chart',
     items: [
-      { to: '/recall-booking', label: 'Kiểm tra Triệu hồi & Mở lệnh sửa chữa', icon: 'shield' },
-      { to: '/reports', label: 'Hiệu suất Khoang & Tỷ lệ khách đến', icon: 'chart' }
+      { to: '/recall-booking', label: 'Kiểm tra Triệu hồi & Mở lệnh sửa chữa' },
+      { to: '/reports', label: 'Hiệu suất Khoang & Tỷ lệ khách đến' }
     ]
   },
   {
+    id: 'masters',
     group: TIER_4,
-    icon: 'layers',
     items: [
-      { to: '/masters/bays', label: 'Khoang dịch vụ & Cầu nâng', icon: 'wrench' },
-      { to: '/masters/engineers', label: 'Kỹ thuật viên & Kỹ năng', icon: 'users' },
-      { to: '/masters/shifts', label: 'Ca trực Kỹ thuật viên', icon: 'clock' },
-      { to: '/masters/services', label: 'Gói Dịch vụ & Định mức', icon: 'layers' },
-      { to: '/masters/dealers', label: 'Chi nhánh & Xưởng 3S', icon: 'building' },
-      { to: '/masters/care-templates', label: 'Mẫu Chăm sóc KH (5k/10k/20k)', icon: 'bell' },
-      { to: '/masters/advisors', label: 'Cố vấn Dịch vụ (CVDV)', icon: 'users' },
-      { to: '/masters/customers', label: 'Khách hàng Dịch vụ', icon: 'users' },
-      { to: '/masters/vehicles', label: 'Phương tiện / VIN / Recall', icon: 'car' },
-      { to: '/masters/blocks', label: 'Chặn lịch & Bảo trì cầu', icon: 'shield' },
-      { to: '/masters/reasons', label: 'Mã Lý do Hủy / Dời', icon: 'layers' },
-      { to: '/masters/channels', label: 'Kênh Đặt lịch & SLA', icon: 'grid' }
+      { to: '/masters/bays', label: 'Khoang dịch vụ & Cầu nâng' },
+      { to: '/masters/engineers', label: 'Kỹ thuật viên & Kỹ năng' },
+      { to: '/masters/shifts', label: 'Ca trực Kỹ thuật viên' },
+      { to: '/masters/services', label: 'Gói Dịch vụ & Định mức' },
+      { to: '/masters/dealers', label: 'Chi nhánh & Xưởng 3S' },
+      { to: '/masters/care-templates', label: 'Mẫu Chăm sóc KH (5k/10k/20k)' },
+      { to: '/masters/advisors', label: 'Cố vấn Dịch vụ (CVDV)' },
+      { to: '/masters/customers', label: 'Khách hàng Dịch vụ' },
+      { to: '/masters/vehicles', label: 'Phương tiện / VIN / Recall' },
+      { to: '/masters/blocks', label: 'Chặn lịch & Bảo trì cầu' },
+      { to: '/masters/reasons', label: 'Mã Lý do Hủy / Dời' },
+      { to: '/masters/channels', label: 'Kênh Đặt lịch & SLA' }
     ]
   }
 ];
@@ -85,11 +85,7 @@ function AppInner() {
   const { exportConfig } = useVinaPageExportContext();
 
   const [session, setSession] = useState({ authenticated: false, checked: false, name: null, email: null, tenant: null, roles: [] });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [navFilter, setNavFilter] = useState('');
   const [ssoError, setSsoError] = useState('');
-  const [openGroups, setOpenGroups] = useState({});
   const [toasts, setToasts] = useState([]);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState('');
@@ -106,13 +102,8 @@ function AppInner() {
   };
 
   useEffect(() => {
-    setMobileNavOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
-        setMobileNavOpen(false);
         setAccountModalOpen(false);
       }
     };
@@ -238,8 +229,18 @@ function AppInner() {
     } catch {}
   }, [isPublicPortal, session.checked, session.authenticated, session?.ssoLoginUrl, ssoError]);
 
-  const toggleGroup = (name) =>
-    setOpenGroups((prev) => ({ ...prev, [name]: !prev[name] }));
+  const topbarGroups = useMemo(() => (
+    NAV_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.group,
+      items: g.items.map((it) => ({
+        id: it.to,
+        label: it.label,
+        to: it.to,
+        end: it.to === '/'
+      }))
+    }))
+  ), []);
 
   // export only on tabular / report screens that registered handlers
   const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/reports'];
@@ -270,127 +271,19 @@ function AppInner() {
   }
 
   return (
-    <div className="vc-shell mb-shell-root">
+    <div className="vsky-shell mb-shell-root">
       <VinaRowDetailHost />
-      {mobileNavOpen && (
-        <div
-          className="vc-mobile-backdrop mobile-nav-backdrop"
-          onClick={() => setMobileNavOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      <aside
-        className={`mb-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}
-        aria-label="Điều hướng MiniBooking"
-      >
-        <div className="mb-sidebar-head">
-          <div className="mb-brand" onClick={() => navigate('/')}>
-            <div className="mb-brand-mark">MB</div>
-            <div style={{ minWidth: 0 }}>
-              <div className="mb-brand-name">MiniBooking</div>
-              <div className="mb-brand-sub">Điều phối Lịch hẹn &amp; Xưởng</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="mb-collapse-btn mb-mobile-close"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Đóng menu"
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-
-        <div className="mb-sidebar-search">
-          <input
-            type="text"
-            value={navFilter}
-            onChange={(e) => setNavFilter(e.target.value)}
-            placeholder="Lọc nhanh menu..."
-            aria-label="Lọc nhanh menu..."
-          />
-        </div>
-
-        <nav className="mb-subnav">
-          {NAV_GROUPS.map((g) => {
-            const q = navFilter.trim().toLowerCase();
-            const items = q
-              ? g.items.filter((it) => it.label.toLowerCase().includes(q))
-              : g.items;
-            if (items.length === 0) return null;
-            const isExpanded = Boolean(q) || Boolean(openGroups[g.group]);
-            return (
-              <div key={g.group} className="mb-nav-section">
-                <button
-                  type="button"
-                  className="mb-nav-group-btn"
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleGroup(g.group)}
-                >
-                  <span className="mb-nav-group-label">
-                    <span className="mb-nav-group-ico" aria-hidden="true"><Icon name={g.icon} size={15} /></span>
-                    <span>{g.group}</span>
-                  </span>
-                  <span className="mb-nav-group-chev" aria-hidden="true">
-                    <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={15} />
-                  </span>
-                </button>
-                {isExpanded && items.map((it) => (
-                  <NavLink
-                    key={it.to}
-                    to={it.to}
-                    end={it.to === '/'}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) => `mb-sublink${isActive ? ' active' : ''}`}
-                  >
-                    <span className="mb-sublink-ico" aria-hidden="true"><Icon name={it.icon} size={15} /></span>
-                    <span>{it.label}</span>
-                  </NavLink>
-                ))}
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="mb-sidebar-foot">
-          <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
-            ← Cổng ứng dụng
-          </a>
-          <span className="mono">MiniBooking</span>
-        </div>
-      </aside>
-
-      <div className="vc-main-wrap mb-main-wrap">
-        <header className="vc-topbar mb-topbar">
-          <div className="vc-topbar-left mb-brand-wrap">
-            <button
-              type="button"
-              className="vc-hamburger-btn mb-hamburger"
-              onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label="Mở menu"
-              aria-expanded={mobileNavOpen}
-            >
-              <Icon name="menu" size={18} />
-            </button>
-            <button
-              type="button"
-              className="vc-sidebar-toggle-btn mb-desktop-collapse"
-              onClick={() => setSidebarCollapsed((v) => !v)}
-              aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            >
-              <Icon name={sidebarCollapsed ? 'panel-left-open' : 'panel-left-close'} size={17} />
-            </button>
-            <VinaAppSwitcherButton />
-            <div className="mb-top-context">
-              <span className="mb-top-crumb-group">{currentNavItem.group}</span>
-              <span className="mb-top-crumb-sep">/</span>
-              <strong className="mb-top-crumb-title">{currentNavItem.label}</strong>
-            </div>
-          </div>
-
-          <div className="vc-topbar-actions mb-top-right">
+      <VinaSkyTopbar
+        brandName="MiniBooking"
+        brandSub=""
+        brandMark="MB"
+        onBrandClick={() => navigate('/')}
+        groups={topbarGroups}
+        activePath={location.pathname}
+        onNavigate={(item) => { if (item?.to) navigate(item.to); }}
+        showAppSwitcher={true}
+        rightSlot={
+          <>
             <VinaNotifBell />
             <VinaLanguageSwitcher />
             <button
@@ -406,65 +299,63 @@ function AppInner() {
                 <span className="mb-btn-label">Đăng xuất</span>
               </button>
             )}
-          </div>
-        </header>
+          </>
+        }
+      />
 
-        <main className="mb-main">
-          <div className="mb-subbar">
-            <div className="breadcrumb">
-              <span>{currentNavItem.group}</span>
-              <span>›</span>
-              <strong>{currentNavItem.label}</strong>
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {canExcel && (
-                <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentNavItem.label}`}>
-                  <Icon name="excel" size={13} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
-                </button>
-              )}
-              {canPdf && (
-                <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('pdf')} title={`In / Tải PDF · ${exportConfig?.title || currentNavItem.label}`}>
-                  <Icon name="pdf" size={13} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
-                </button>
-              )}
-              <button type="button" className="btn xs ghost" onClick={() => navigate('/dispatch')}>Lịch Khoang &amp; Kỹ thuật viên</button>
-              <button type="button" className="btn xs ghost" onClick={() => navigate('/portal')}>Cổng Khách hàng</button>
-            </div>
+      <main className="vsky-main">
+        <div className="mb-subbar">
+          <div className="breadcrumb">
+            <span>{currentNavItem.group}</span>
+            <span>›</span>
+            <strong>{currentNavItem.label}</strong>
           </div>
-
-          <div className="content-body">
-            {(
-              <Routes>
-                <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/appointments/new" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
-                <Route path="/appointments/:code" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
-                <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/test-drives" element={<TestDrivesPage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/recall-booking" element={<RecallBookingPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/waitlist" element={<WaitlistPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
-                <Route path="/masters/bays" element={<MastersPage masterKey="bays" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/engineers" element={<MastersPage masterKey="engineers" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/shifts" element={<MastersPage masterKey="shifts" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/services" element={<MastersPage masterKey="services" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/dealers" element={<MastersPage masterKey="dealers" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/care-templates" element={<MastersPage masterKey="care-templates" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/advisors" element={<MastersPage masterKey="advisors" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/customers" element={<MastersPage masterKey="customers" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/vehicles" element={<MastersPage masterKey="vehicles" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/blocks" element={<MastersPage masterKey="blocks" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/reasons" element={<MastersPage masterKey="reasons" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/masters/channels" element={<MastersPage masterKey="channels" onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="/reports" element={<BiReportsPage onToast={pushToast} refreshKey={refreshKey} />} />
-                <Route path="*" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
-              </Routes>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {canExcel && (
+              <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentNavItem.label}`}>
+                <Icon name="excel" size={13} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
+              </button>
             )}
+            {canPdf && (
+              <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('pdf')} title={`In / Tải PDF · ${exportConfig?.title || currentNavItem.label}`}>
+                <Icon name="pdf" size={13} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
+              </button>
+            )}
+            <button type="button" className="btn xs ghost" onClick={() => navigate('/dispatch')}>Lịch Khoang &amp; Kỹ thuật viên</button>
+            <button type="button" className="btn xs ghost" onClick={() => navigate('/portal')}>Cổng Khách hàng</button>
           </div>
-        </main>
-      </div>
+        </div>
+
+        <div className="content-body">
+          <Routes>
+            <Route path="/" element={<DashboardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/appointments" element={<AppointmentsPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/appointments/new" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
+            <Route path="/appointments/:code" element={<AppointmentDetailPage onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
+            <Route path="/dispatch" element={<DispatchBoardPage onOpenNew={(p = {}) => navigate('/appointments/new', { state: { prefill: p } })} onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/test-drives" element={<TestDrivesPage onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/recall-booking" element={<RecallBookingPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/waitlist" element={<WaitlistPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
+            <Route path="/masters/bays" element={<MastersPage masterKey="bays" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/engineers" element={<MastersPage masterKey="engineers" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/shifts" element={<MastersPage masterKey="shifts" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/services" element={<MastersPage masterKey="services" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/dealers" element={<MastersPage masterKey="dealers" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/care-templates" element={<MastersPage masterKey="care-templates" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/advisors" element={<MastersPage masterKey="advisors" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/customers" element={<MastersPage masterKey="customers" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/vehicles" element={<MastersPage masterKey="vehicles" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/blocks" element={<MastersPage masterKey="blocks" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/reasons" element={<MastersPage masterKey="reasons" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/channels" element={<MastersPage masterKey="channels" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/reports" element={<BiReportsPage onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="*" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
+          </Routes>
+        </div>
+      </main>
 
       <div className="toast-box">
         {toasts.map((t) => (
@@ -484,6 +375,14 @@ function AppInner() {
               <button type="button" className="btn danger sm" onClick={handleLogout}>
                 Đăng xuất SSO
               </button>
+              <a
+                href={ssoPortalUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn ghost sm"
+              >
+                Cổng ứng dụng
+              </a>
               <a
                 href={`${ssoAuthority}/privacy-consent`}
                 target="_blank"
