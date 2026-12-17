@@ -282,7 +282,7 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
 
       <div className="card">
         <div className="card-header">
-          <h3 className="card-title">Nhật ký Dời lịch, Hủy lịch &amp; Audit Trail gần nhất</h3>
+          <h3 className="card-title">Nhật ký Dời lịch, Hủy lịch &amp; Theo dõi thay đổi gần nhất</h3>
         </div>
         <div className="table-wrap" data-no-row-detail="true">
           <table>

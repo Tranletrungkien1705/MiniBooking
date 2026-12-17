@@ -828,7 +828,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
               />
             </label>
             <label style={{ display: 'grid', gap: 4 }}>
-              <span>Ghi chú điều phối (ghi vào Audit Trail)</span>
+              <span>Ghi chú điều phối (lưu nhật ký xử lý)</span>
               <textarea
                 rows={2}
                 value={autoFillForm.note}
