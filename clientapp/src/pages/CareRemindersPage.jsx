@@ -343,6 +343,11 @@ export default function CareRemindersPage({ onToast, refreshKey }) {
                 const s = services.find((x) => x.serviceCode === e.target.value);
                 setConvertForm({ ...convertForm, serviceCode: e.target.value, serviceType: s ? s.name : convertForm.serviceType });
               }}>
+                {services.length === 0 && (
+                  <option value={convertForm.serviceCode || 'BD-10K'}>
+                    {convertForm.serviceCode || 'BD-10K'} — {convertForm.serviceType || 'Bảo dưỡng định kỳ'}
+                  </option>
+                )}
                 {services.map((s) => <option key={s.serviceCode} value={s.serviceCode}>{s.serviceCode} — {s.name}</option>)}
               </select>
             </div>

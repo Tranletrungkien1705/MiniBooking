@@ -22,7 +22,7 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
     public async Task<byte[]> ExportBookingsExcelAsync(string? status = null, string? dealer = null, string? date = null, string? q = null, CancellationToken ct = default)
     {
         var orgId = tenant.OrgId;
-        var appts = await QueryAppointments(orgId, status, dealer, date, q).ToListAsync(ct);
+        var appts = await QueryAppointments(orgId, status, dealer, date, q).AsNoTracking().ToListAsync(ct);
         var bays = await db.ServiceBays.AsNoTracking().Where(b => b.OrgId == orgId).OrderBy(b => b.Code).ToListAsync(ct);
         var engineers = await db.Engineers.AsNoTracking().Where(e => e.OrgId == orgId).OrderBy(e => e.Code).ToListAsync(ct);
         var catalogs = await db.ServiceCatalogs.AsNoTracking().Where(c => c.OrgId == orgId).OrderBy(c => c.ServiceCode).ToListAsync(ct);
@@ -163,7 +163,7 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
     {
         var orgId = tenant.OrgId;
         var orgName = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync(ct) ?? "Xưởng Dịch vụ Ô tô";
-        var appts = await QueryAppointments(orgId, status, dealer, date, q).ToListAsync(ct);
+        var appts = await QueryAppointments(orgId, status, dealer, date, q).AsNoTracking().ToListAsync(ct);
 
         using var pdf = new LowMemPdfWriter(
             "MINIBOOKING · ĐIỀU PHỐI LỊCH HẸN & CÔNG SUẤT XƯỞNG",

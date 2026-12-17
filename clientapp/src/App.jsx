@@ -133,7 +133,10 @@ function AppInner() {
     });
     fetchSession()
       .then((s) => setSession({ ...s, checked: true }))
-      .catch(() => setSession((s) => ({ ...s, authenticated: false, checked: true })));
+      .catch((err) => {
+        console.warn('[MiniBooking] fetchSession failed:', err?.message || err);
+        setSession((s) => ({ ...s, authenticated: false, checked: true }));
+      });
   }, []);
 
   const currentNavItem = useMemo(() => {
@@ -234,7 +237,11 @@ function AppInner() {
 
   useEffect(() => {
     if (session.authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried'); } catch {}
+      try {
+        sessionStorage.removeItem('vc_sso_retried');
+      } catch (err) {
+        console.warn('[MiniBooking] sessionStorage.removeItem failed:', err?.message || err);
+      }
       return;
     }
     if (isPublicPortal || !session.checked) return;
@@ -250,12 +257,18 @@ function AppInner() {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch {}
+          try {
+            sessionStorage.setItem('vc_sso_retried', '1');
+          } catch (err) {
+            console.warn('[MiniBooking] sessionStorage.setItem failed:', err?.message || err);
+          }
           go();
         }, 1200);
         return () => clearTimeout(t);
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniBooking] sessionStorage access failed:', err?.message || err);
+    }
   }, [isPublicPortal, session.checked, session.authenticated, session?.ssoLoginUrl, ssoError]);
 
   const topbarGroups = useMemo(() => (

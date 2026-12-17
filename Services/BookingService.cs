@@ -168,7 +168,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             if (blocks.Count > 0)
                 throw new InvalidOperationException($"Khoang {code} bị chặn lịch ({blocks[0].BlockType}: {blocks[0].Reason}).");
 
-            var candidates = await db.Appointments.AsNoTracking()
+            var candidates = await db.Appointments
                 .Where(a => a.OrgId == Org && a.BayCode == code && a.Code != excludeCode
                             && a.PreferredAt >= dayStart && a.PreferredAt < dayEnd
                             && (a.Status == ApptStatus.Confirmed
@@ -178,6 +178,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
                                 || a.Status == ApptStatus.QualityCheck
                                 || a.Status == ApptStatus.ReadyForPickup
                                 || (a.Status == ApptStatus.Requested && a.BayCode != null)))
+                .AsNoTracking()
                 .ToListAsync();
 
             var overlapping = candidates.Where(a => IntervalsOverlap(start, end, a.PreferredAt, PlannedEnd(a))).ToList();
@@ -197,7 +198,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             var resolvedName = eng?.Name ?? engKey;
             var resolvedCode = eng?.Code ?? engKey;
 
-            var engCandidates = await db.Appointments.AsNoTracking()
+            var engCandidates = await db.Appointments
                 .Where(a => a.OrgId == Org && a.Code != excludeCode
                             && a.PreferredAt >= dayStart && a.PreferredAt < dayEnd
                             && (a.Engineer == resolvedName || a.Engineer == resolvedCode)
@@ -206,6 +207,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
                                 || a.Status == ApptStatus.AssignedBayAndTech
                                 || a.Status == ApptStatus.InService
                                 || a.Status == ApptStatus.QualityCheck))
+                .AsNoTracking()
                 .ToListAsync();
 
             var engConflict = engCandidates.FirstOrDefault(a => IntervalsOverlap(start, end, a.PreferredAt, PlannedEnd(a)));
@@ -249,7 +251,11 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         if (!string.IsNullOrWhiteSpace(dto.BayCode))
             await ValidateBayAndEngineerOverlapAsync(dto.BayCode, null, dto.PreferredAt, estMin, bufMin, dealer);
 
-        var code = "AP" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(10, 99);
+        string code;
+        do
+        {
+            code = "AP" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(1000, 9999);
+        } while (await db.Appointments.AsNoTracking().AnyAsync(x => x.OrgId == Org && x.Code == code));
         var a = new Appointment
         {
             OrgId = Org,
@@ -912,7 +918,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await query.OrderBy(b => b.SortOrder).ThenBy(b => b.Code)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            .AsNoTracking().Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -982,7 +988,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderBy(e => e.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(e => e.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -1167,7 +1173,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var total = await q.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await q.OrderBy(w => w.Priority).ThenBy(w => w.DesiredDate)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            .AsNoTracking().Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -1327,7 +1333,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             var k = q.Trim().ToLowerInvariant();
             query = query.Where(x => x.Code.ToLower().Contains(k) || x.Model.ToLower().Contains(k) || x.Plate.ToLower().Contains(k));
         }
-        var items = await query.OrderBy(x => x.Code).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(x => x.Code).ToListAsync();
         return new { count = items.Count, items };
     }
 
@@ -1363,7 +1369,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderByDescending(x => x.StartAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.StartAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 

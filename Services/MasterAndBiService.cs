@@ -110,7 +110,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -169,7 +169,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await query.OrderBy(x => x.Category).ThenBy(x => x.ServiceCode)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            .AsNoTracking().Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -224,7 +224,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderBy(x => x.RuleCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(x => x.RuleCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -275,7 +275,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -320,7 +320,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderBy(x => x.CustomerCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(x => x.CustomerCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -378,7 +378,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await query.OrderByDescending(x => x.WorkDate).ThenBy(x => x.EngineerCode)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            .AsNoTracking().Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 
@@ -504,7 +504,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        var items = await query.OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new { count = items.Count, total, page, pageSize, totalPages, items };
     }
 

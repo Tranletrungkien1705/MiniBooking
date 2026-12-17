@@ -13,7 +13,9 @@ export async function fetchSession() {
   try {
     const r = await fetch('/api/auth/session', { credentials: 'same-origin' });
     if (r.ok) return await r.json();
-  } catch {}
+  } catch (err) {
+    console.warn('[MiniBooking] fetchSession failed:', err?.message || err);
+  }
   return { authenticated: false, name: null, email: null, roles: [] };
 }
 
@@ -21,7 +23,9 @@ export async function logoutSso() {
   try {
     const r = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     if (r.ok) return await r.json();
-  } catch {}
+  } catch (err) {
+    console.warn('[MiniBooking] logoutSso failed:', err?.message || err);
+  }
   return { ok: true };
 }
 
@@ -65,7 +69,12 @@ export async function downloadExport(url, fallbackName, opts = {}) {
   if (!res.ok) {
     const errTxt = await res.text();
     let msg = `Xuất tệp thất bại (HTTP ${res.status})`;
-    try { const j = JSON.parse(errTxt); if (j?.error) msg = j.error; } catch {}
+    try {
+      const j = JSON.parse(errTxt);
+      if (j?.error) msg = j.error;
+    } catch (err) {
+      console.warn('[MiniBooking] parse export error response failed:', err?.message || err);
+    }
     throw new Error(msg);
   }
 

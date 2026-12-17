@@ -32,16 +32,23 @@ export function NewBookingModal({ onClose, onSaved, onToast, prefill = {} }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const safeFetch = (url, label) =>
+      api(url).catch((err) => {
+        console.warn(`[MiniBooking] Không tải được ${label}:`, err?.message || err);
+        return { items: [], _err: err?.message };
+      });
     Promise.all([
-      api('/api/v1/masters/dealers?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/v1/masters/service-catalogs?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/bays?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/v1/masters/advisors?pageSize=50').catch(() => ({ items: [] }))
+      safeFetch('/api/v1/masters/dealers?pageSize=50', 'chi nhánh'),
+      safeFetch('/api/v1/masters/service-catalogs?pageSize=50', 'gói dịch vụ'),
+      safeFetch('/api/bays?pageSize=50', 'khoang dịch vụ'),
+      safeFetch('/api/v1/masters/advisors?pageSize=50', 'cố vấn dịch vụ')
     ]).then(([d, s, b, a]) => {
       setDealers(d.items || []);
       setServices(s.items || []);
       setBays(b.items || []);
       setAdvisors(a.items || []);
+      const firstErr = [d, s, b, a].find((x) => x._err && x._err !== 'AUTH_REQUIRED')?._err;
+      if (firstErr && onToast) onToast(false, `Không tải được đầy đủ danh mục đặt lịch: ${firstErr}`);
     });
   }, []);
 
@@ -126,6 +133,7 @@ export function NewBookingModal({ onClose, onSaved, onToast, prefill = {} }) {
             <label>Gói dịch vụ chuẩn</label>
             <select value={form.serviceCode} onChange={(e) => onServiceChange(e.target.value)}>
               <option value="">-- Nhập tự do --</option>
+              {services.length === 0 && <option value="BD-10K">BD-10K — Bảo dưỡng 10.000 km (60p)</option>}
               {services.map((s) => <option key={s.serviceCode} value={s.serviceCode}>{s.serviceCode} — {s.name} ({s.stdDurationMinutes}p)</option>)}
             </select>
           </div>
@@ -205,16 +213,23 @@ export function AppointmentActionModal({ appt, action, onClose, onSaved, onToast
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    const safeFetch = (url, label) =>
+      api(url).catch((err) => {
+        console.warn(`[MiniBooking] Không tải được ${label}:`, err?.message || err);
+        return { items: [], _err: err?.message };
+      });
     Promise.all([
-      api('/api/bays?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/engineers?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/v1/masters/advisors?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/v1/masters/reason-codes?pageSize=50').catch(() => ({ items: [] }))
+      safeFetch('/api/bays?pageSize=50', 'khoang dịch vụ'),
+      safeFetch('/api/engineers?pageSize=50', 'kỹ thuật viên'),
+      safeFetch('/api/v1/masters/advisors?pageSize=50', 'cố vấn dịch vụ'),
+      safeFetch('/api/v1/masters/reason-codes?pageSize=50', 'mã lý do')
     ]).then(([b, e, a, r]) => {
       setBays(b.items || []);
       setEngineers(e.items || []);
       setAdvisors(a.items || []);
       setReasons(r.items || []);
+      const firstErr = [b, e, a, r].find((x) => x._err && x._err !== 'AUTH_REQUIRED')?._err;
+      if (firstErr && onToast) onToast(false, `Không tải được danh mục thao tác: ${firstErr}`);
     });
   }, []);
 

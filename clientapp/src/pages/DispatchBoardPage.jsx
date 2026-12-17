@@ -300,6 +300,7 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
             <div>
               <label>Khoang gặp sự cố *</label>
               <select value={bdForm.bayCode} onChange={(e) => setBdForm({ ...bdForm, bayCode: e.target.value })}>
+                {(board?.bays || []).length === 0 && <option value="">-- Chưa có khoang --</option>}
                 {(board?.bays || []).map((b) => <option key={b.code} value={b.code}>{b.code} — {b.name} ({b.bookedCount} xe)</option>)}
               </select>
             </div>

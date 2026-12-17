@@ -366,12 +366,14 @@ export default function WaitlistPage({ onOpenAction, onOpenDetail, onToast, refr
             <div>
               <label>Khoang dịch vụ *</label>
               <select value={promoteForm.bayCode} onChange={(e) => setPromoteForm({ ...promoteForm, bayCode: e.target.value })}>
+                {bays.filter((b) => b.active).length === 0 && <option value="">-- Chưa có khoang sẵn sàng --</option>}
                 {bays.filter((b) => b.active).map((b) => <option key={b.code} value={b.code}>{b.code} — {b.name}</option>)}
               </select>
             </div>
             <div>
               <label>Kỹ thuật viên *</label>
               <select value={promoteForm.engineer} onChange={(e) => setPromoteForm({ ...promoteForm, engineer: e.target.value })}>
+                {engineers.filter((x) => x.active).length === 0 && <option value="">-- Chưa có KTV --</option>}
                 {engineers.filter((x) => x.active).map((x) => <option key={x.code} value={x.name}>{x.code} — {x.name}</option>)}
               </select>
             </div>
