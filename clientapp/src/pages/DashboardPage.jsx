@@ -79,7 +79,11 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
       count: stats?.baysActive ?? 0,
       countLabel: `khoang · ${stats?.engineersActive ?? 0} KTV`,
       status: 'ok',
-      route: '/dispatch'
+      route: '/dispatch',
+      passLabel: 'Còn slot → Gửi nhắc hẹn',
+      passRoute: '/notifications',
+      failLabel: 'Kín khoang → Hàng chờ Waitlist',
+      failRoute: '/waitlist'
     },
     {
       id: 'B3',
@@ -92,7 +96,11 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
       pendingCount: stats?.notificationsQueued ?? 0,
       countLabel: 'chờ ZNS',
       status: (stats?.notificationsQueued || 0) > 0 ? 'warn' : 'ok',
-      route: '/notifications'
+      route: '/notifications',
+      passLabel: 'Đã xác nhận → Check-in Xưởng',
+      passRoute: '/dispatch',
+      failLabel: 'Khách báo hủy / Dời lịch',
+      failRoute: '/noshow-waitlist'
     },
     {
       id: 'B4',
@@ -116,7 +124,11 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
       pendingCount: lateAndNoShow + (stats?.waitlisted || 0),
       countLabel: 'trễ/chờ',
       status: lateAndNoShow > 0 ? 'danger' : (stats?.waitlisted || 0) > 0 ? 'warn' : 'ok',
-      route: '/waitlist'
+      route: '/waitlist',
+      passLabel: 'Lấp chỗ từ Waitlist → Gantt',
+      passRoute: '/dispatch',
+      failLabel: 'Đánh dấu No-Show / Hủy hẹn',
+      failRoute: '/noshow-waitlist'
     },
     {
       id: 'B6',
@@ -128,7 +140,11 @@ export default function DashboardPage({ onOpenNew, onOpenDetail, onOpenAction, o
       pendingCount: stats?.recallPending ?? 0,
       countLabel: 'Recall/RO',
       status: (stats?.recallPending || 0) > 0 ? 'warn' : 'ok',
-      route: '/recall-booking'
+      route: '/recall-booking',
+      passLabel: 'Đạt an toàn → Báo cáo Show-Up',
+      passRoute: '/reports',
+      failLabel: 'Dính Recall → Tra cứu VIN xe',
+      failRoute: '/masters/vehicles'
     },
     {
       id: 'B7',
