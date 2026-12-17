@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniBooking.Data;
+using MiniBooking.Endpoints;
 using MiniBooking.Models;
 using MiniBooking.Services;
 using Serilog;
@@ -35,6 +36,7 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IMasterAndBiService, MasterAndBiService>();
 builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddSingleton<NoShowWaitlistStore>();
 builder.Services.AddHttpClient();
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
@@ -636,6 +638,7 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
     return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu.pdf");
 }).RequireAuthorization();
 
+app.MapNoShowWaitlistEndpoints();
 app.MapVinaConsentEndpoints();
 app.MapVinaCopilotEndpoints();
 app.MapFallbackToFile("index.html");

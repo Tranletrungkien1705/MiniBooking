@@ -203,9 +203,6 @@ tbody tr:hover { background: #f8fafc; }
 
 .auth-gate { max-width: 500px; margin: 36px auto; text-align: center; padding: 30px 26px; }
 .login-hero-mark { width: 46px; height: 46px; border-radius: 12px; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 16px; margin: 0 auto 12px; }
-.pwd-wrap { position: relative; }
-.pwd-wrap input { padding-right: 40px; }
-.pwd-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; }
 
 .skill-dot { display: inline-block; width: 22px; height: 22px; border-radius: 6px; text-align: center; line-height: 22px; font-size: 11px; font-weight: 700; }
 .skill-dot.yes { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border); }

@@ -99,9 +99,10 @@ public sealed class LowMemPdfWriter : IDisposable
             {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // FontResolver đã được đăng ký trước đó trên AppDomain
+                Console.Error.WriteLine($"[MiniBooking] LowMemPdfWriter.EnsureFontResolver: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }

@@ -35,14 +35,19 @@ public class AuthEndpointTests
             Assert.Equal(HttpStatusCode.OK, sess.StatusCode);
             var json = await sess.Content.ReadFromJsonAsync<JsonElement>();
             Assert.False(json.GetProperty("authenticated").GetBoolean());
-            Assert.Equal("/api/auth/sso/login", json.GetProperty("ssoLoginUrl").GetString());
+            Assert.Equal("/sso-signin", json.GetProperty("ssoLoginUrl").GetString());
 
             var sso = await client.GetAsync("/api/auth/sso/login?returnTo=/appointments");
-            Assert.Equal(HttpStatusCode.Redirect, sso.StatusCode);
-            var loc = sso.Headers.Location?.ToString() ?? "";
-            Assert.Contains("/oauth/authorize", loc);
-            Assert.Contains("client_id=vinacore-fleet-sso", loc);
-            Assert.Contains("code_challenge_method=S256", loc);
+            Assert.Equal(HttpStatusCode.OK, sso.StatusCode);
+            Assert.Equal("text/html", sso.Content.Headers.ContentType?.MediaType);
+            var ssoHtml = await sso.Content.ReadAsStringAsync();
+            Assert.Contains("VinaCore Cloud SSO", ssoHtml);
+            Assert.Contains("/api/auth/sso/direct-login", ssoHtml);
+            Assert.Contains("\"/appointments\"", ssoHtml);
+
+            var signIn = await client.GetAsync("/sso-signin?returnTo=/appointments");
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+            Assert.Equal("text/html", signIn.Content.Headers.ContentType?.MediaType);
 
             var badLogin = await client.PostAsJsonAsync("/api/auth/login", new { email = "", password = "" });
             Assert.True(badLogin.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.MethodNotAllowed);

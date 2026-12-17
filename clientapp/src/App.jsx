@@ -28,6 +28,7 @@ import TestDriveDetailPage from './pages/TestDriveDetailPage';
 import RecallBookingPage from './pages/RecallBookingPage';
 import RecallDetailPage from './pages/RecallDetailPage';
 import NotificationsQueuePage from './pages/NotificationsQueuePage';
+import NoShowWaitlistPage from './pages/NoShowWaitlistPage';
 
 const TIER_1 = 'Tiếp nhận lịch hẹn';
 const TIER_2 = 'Nhắc hẹn & Theo dõi';
@@ -52,7 +53,8 @@ const NAV_GROUPS = [
     items: [
       { to: '/notifications', label: 'Nhắc hẹn qua SMS / Zalo' },
       { to: '/care', label: 'Nhắc bảo dưỡng & Chăm sóc KH' },
-      { to: '/waitlist', label: 'Khách trễ, vắng & Hàng chờ' }
+      { to: '/waitlist', label: 'Khách trễ, vắng & Hàng chờ' },
+      { to: '/noshow-waitlist', label: 'Hủy hẹn & Danh sách chờ' }
     ]
   },
   {
@@ -270,7 +272,7 @@ function AppInner() {
   ), []);
 
   // export only on tabular / report screens that registered handlers
-  const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/recall-booking', '/recalls', '/reports'];
+  const EXPORT_ROUTES = ['/appointments', '/test-drives', '/dispatch', '/notifications', '/care', '/waitlist', '/noshow-waitlist', '/recall-booking', '/recalls', '/reports'];
   const isExportScreen =
     EXPORT_ROUTES.includes(location.pathname) ||
     location.pathname.startsWith('/masters/') ||
@@ -377,6 +379,7 @@ function AppInner() {
             <Route path="/recalls/:id" element={<RecallDetailPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
             <Route path="/waitlist" element={<WaitlistPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/waitlist/:id" element={<WaitlistDetailPage onOpenDetail={(c) => navigate(`/appointments/${encodeURIComponent(c)}`)} onToast={pushToast} refreshKey={refreshKey} onSaved={() => setRefreshKey((k) => k + 1)} />} />
+            <Route path="/noshow-waitlist" element={<NoShowWaitlistPage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/portal" element={<PortalPage onToast={pushToast} />} />

@@ -832,13 +832,13 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             noShow = noShowCnt,
             latePending,
             showUpRatePct,
-            testDrivesOpen = await db.TestDriveBookings.CountAsync(t => t.OrgId == Org && (t.Status == "Scheduled" || t.Status == "Confirmed" || t.Status == "InProgress")),
-            notificationsQueued = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && (n.Status == "Queued" || n.Status == "Failed")),
-            recallPending = await db.RecallBookingItems.CountAsync(r => r.OrgId == Org && r.Status != "Completed"),
-            waitlisted = await db.WaitlistEntries.CountAsync(w => w.OrgId == Org && w.Status == "Waiting"),
-            baysActive = await db.ServiceBays.CountAsync(b => b.OrgId == Org && b.Active),
-            engineersActive = await db.Engineers.CountAsync(e => e.OrgId == Org && e.Active),
-            careDue = await db.CareReminders.CountAsync(r => r.OrgId == Org && (r.Status == "Pending" || r.Status == "Due")),
+            testDrivesOpen = await db.TestDriveBookings.AsNoTracking().CountAsync(t => t.OrgId == Org && (t.Status == "Scheduled" || t.Status == "Confirmed" || t.Status == "InProgress")),
+            notificationsQueued = await db.NotificationQueueItems.AsNoTracking().CountAsync(n => n.OrgId == Org && (n.Status == "Queued" || n.Status == "Failed")),
+            recallPending = await db.RecallBookingItems.AsNoTracking().CountAsync(r => r.OrgId == Org && r.Status != "Completed"),
+            waitlisted = await db.WaitlistEntries.AsNoTracking().CountAsync(w => w.OrgId == Org && w.Status == "Waiting"),
+            baysActive = await db.ServiceBays.AsNoTracking().CountAsync(b => b.OrgId == Org && b.Active),
+            engineersActive = await db.Engineers.AsNoTracking().CountAsync(e => e.OrgId == Org && e.Active),
+            careDue = await db.CareReminders.AsNoTracking().CountAsync(r => r.OrgId == Org && (r.Status == "Pending" || r.Status == "Due")),
             byHour
         };
     }
@@ -1552,7 +1552,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         if (camp != null)
         {
             camp.CompletedCount++;
-            var openRemaining = await db.RecallBookingItems.CountAsync(x => x.OrgId == Org && x.CampaignCode == item.CampaignCode && x.Status != "Completed" && x.Id != item.Id);
+            var openRemaining = await db.RecallBookingItems.AsNoTracking().CountAsync(x => x.OrgId == Org && x.CampaignCode == item.CampaignCode && x.Status != "Completed" && x.Id != item.Id);
             if (openRemaining == 0) camp.Status = "Closed";
         }
         await db.SaveChangesAsync();
@@ -1571,9 +1571,9 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var items = await q.OrderByDescending(n => n.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         var summary = new
         {
-            queued = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && n.Status == "Queued"),
-            sent = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && n.Status == "Sent"),
-            failed = await db.NotificationQueueItems.CountAsync(n => n.OrgId == Org && n.Status == "Failed")
+            queued = await db.NotificationQueueItems.AsNoTracking().CountAsync(n => n.OrgId == Org && n.Status == "Queued"),
+            sent = await db.NotificationQueueItems.AsNoTracking().CountAsync(n => n.OrgId == Org && n.Status == "Sent"),
+            failed = await db.NotificationQueueItems.AsNoTracking().CountAsync(n => n.OrgId == Org && n.Status == "Failed")
         };
         return new { count = items.Count, total, page, pageSize, totalPages, summary, items };
     }
@@ -1600,7 +1600,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             db.NotificationQueueItems.Add(new NotificationQueueItem
             {
                 OrgId = Org,
-                Code = "NTF" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(10, 99),
+                Code = "NTF" + DateTime.Now.ToString("yyMMddHHmmss") + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
                 Channel = "ZNS",
                 NotificationType = type,
                 RecipientName = a.CustomerName,
@@ -1626,7 +1626,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             db.NotificationQueueItems.Add(new NotificationQueueItem
             {
                 OrgId = Org,
-                Code = "NTF" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(10, 99),
+                Code = "NTF" + DateTime.Now.ToString("yyMMddHHmmss") + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
                 Channel = "ZNS",
                 NotificationType = "CareReminder",
                 RecipientName = c.CustomerName,
