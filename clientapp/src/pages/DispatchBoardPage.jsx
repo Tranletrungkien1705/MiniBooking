@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, exportTable, fmtTime } from '../api';
+import SlaAutomationDrawer from '../components/SlaAutomationDrawer';
 import { Icon, Modal, StatusBadge } from '../components/UiKit';
-import { useVinaPageExport } from '../vinacore-ui';
+import { useVinaPageExport, VinaSavedViewsBar } from '../vinacore-ui';
 
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
@@ -13,6 +14,7 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
   const [viewMode, setViewMode] = useState('bay'); // 'bay' | 'tech'
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [slaOpen, setSlaOpen] = useState(false);
 
   const [bdOpen, setBdOpen] = useState(false);
   const [bdForm, setBdForm] = useState({ bayCode: '', maintenanceStatus: 'Broken', reason: 'Sự cố thủy lực cầu nâng cần chuyển lịch khẩn cấp' });
@@ -34,6 +36,27 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
   };
 
   useEffect(() => { load(); }, [date, dealer, refreshKey]);
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const savedViewFilters = useMemo(() => ({ date, dealer, viewMode }), [date, dealer, viewMode]);
+  const builtInViews = useMemo(() => [
+    { id: 'disp_today_bay', name: 'Hôm nay · Gantt Khoang', filters: { date: todayIso, dealer: '', viewMode: 'bay' } },
+    { id: 'disp_today_tech', name: 'Hôm nay · Gantt KTV', filters: { date: todayIso, dealer: '', viewMode: 'tech' } },
+    { id: 'disp_vn001', name: 'Xưởng VN001 (Cầu Giấy)', filters: { date: todayIso, dealer: 'VN001', viewMode: 'bay' } },
+    { id: 'disp_vn002', name: 'Xưởng VN002 (Long Biên)', filters: { date: todayIso, dealer: 'VN002', viewMode: 'bay' } }
+  ], [todayIso]);
+
+  const applySavedView = (vf) => {
+    if (vf?.date) setDate(vf.date);
+    setDealer(vf?.dealer || '');
+    if (vf?.viewMode) setViewMode(vf.viewMode);
+  };
+
+  const resetSavedView = () => {
+    setDate(todayIso);
+    setDealer('');
+    setViewMode('bay');
+  };
 
   const apptStyleClass = (st) => {
     if (st === 'Done' || st === 'ReadyForPickup') return 'ok';
@@ -110,11 +133,26 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
               <option value="VN002">VN002 - Long Biên</option>
               <option value="VN003">VN003 - Quận 7</option>
             </select>
+            <button type="button" className="btn sm ghost" onClick={() => setSlaOpen(true)}>
+              <Icon name="bell" size={14} /> SLA &amp; Tự động hóa
+            </button>
             <button type="button" className="btn sm danger" onClick={() => setBdOpen(true)}>Sự cố Khoang</button>
             <button type="button" className="btn sm" onClick={() => onOpenNew({ preferredAt: `${date}T09:00` })}>
               <Icon name="plus" size={14} /> Đặt lịch mới
             </button>
           </div>
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <VinaSavedViewsBar
+            appCode="minibooking"
+            screenKey="dispatch_board"
+            apiBaseUrl="/api/v1/saved-views"
+            currentFilters={savedViewFilters}
+            defaultViews={builtInViews}
+            onApplyView={applySavedView}
+            onResetFilters={resetSavedView}
+          />
         </div>
 
         {/* Hourly Capacity Strip */}
@@ -315,6 +353,13 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
           </form>
         </Modal>
       )}
+
+      <SlaAutomationDrawer
+        open={slaOpen}
+        onClose={() => setSlaOpen(false)}
+        onToast={onToast}
+        onOpenDetail={onOpenDetail}
+      />
     </div>
   );
 }

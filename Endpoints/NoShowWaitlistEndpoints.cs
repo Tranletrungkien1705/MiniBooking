@@ -856,6 +856,98 @@ public sealed class NoShowWaitlistStore
         return (updatedWl, updatedCase, wlAudit, null);
     }
 
+    public async Task RecordNoShowCaseFromBookingAsync(
+        string bookingCode,
+        string customerName,
+        string phone,
+        string? plate,
+        string dealerCode,
+        string serviceName,
+        DateTime scheduledAt,
+        string? freedBayCode,
+        string reason,
+        decimal estimatedRevenue,
+        string channel,
+        string recoveryLink,
+        string offerNote,
+        string actor,
+        CancellationToken ct)
+    {
+        await EnsureInitializedAsync(ct);
+        await using var conn = await VinaDbUtil.OpenConnectionAsync(_connStr, ct);
+
+        await using var checkCmd = conn.CreateCommand();
+        checkCmd.CommandText = "SELECT COUNT(*) FROM BkNoShowCases WHERE BookingCode = @BookingCode;";
+        VinaDbUtil.AddParameter(checkCmd, "@BookingCode", bookingCode);
+        var existingCount = Convert.ToInt64(await checkCmd.ExecuteScalarAsync(ct));
+        if (existingCount > 0) return;
+
+        var nowIso = DateTime.UtcNow.ToString("O");
+        var caseCode = $"NS-{DateTime.UtcNow:yyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+        var audit = new List<NoShowAuditEntry>
+        {
+            new(
+                Id: $"aud-{caseCode}-init",
+                ActionLabel: "Đánh dấu No-Show & Phát hành Token phục hồi",
+                Actor: actor,
+                ActorRole: "Dispatcher",
+                Timestamp: nowIso,
+                Note: $"{reason} · Token link: {recoveryLink}",
+                Before: new Dictionary<string, object?> { ["recoveryStatus"] = "Scheduled", ["bayStatus"] = "Occupied" },
+                After: new Dictionary<string, object?> { ["recoveryStatus"] = "RecoverySent", ["bayStatus"] = "Freed", ["recoveryLink"] = recoveryLink })
+        };
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO BkNoShowCases
+            (CaseCode, BookingCode, CustomerName, Phone, Plate, VehicleModel, DealerCode, ServiceName, ScheduledAt, FreedBayCode,
+             CaseType, Reason, EstimatedRevenue, RecoveryStatus, RecoveryChannel, RecoveryLink, OfferNote, RecoverySentAt, BayStatus, UpdatedAtUtc, AuditJson)
+            VALUES
+            (@CaseCode, @BookingCode, @CustomerName, @Phone, @Plate, @VehicleModel, @DealerCode, @ServiceName, @ScheduledAt, @FreedBayCode,
+             @CaseType, @Reason, @EstimatedRevenue, @RecoveryStatus, @RecoveryChannel, @RecoveryLink, @OfferNote, @RecoverySentAt, @BayStatus, @UpdatedAtUtc, @AuditJson);
+            """;
+        VinaDbUtil.AddParameter(cmd, "@CaseCode", caseCode);
+        VinaDbUtil.AddParameter(cmd, "@BookingCode", bookingCode);
+        VinaDbUtil.AddParameter(cmd, "@CustomerName", customerName);
+        VinaDbUtil.AddParameter(cmd, "@Phone", phone);
+        VinaDbUtil.AddParameter(cmd, "@Plate", string.IsNullOrWhiteSpace(plate) ? "Chưa cập nhật" : plate);
+        VinaDbUtil.AddParameter(cmd, "@VehicleModel", "Hyundai Service");
+        VinaDbUtil.AddParameter(cmd, "@DealerCode", dealerCode);
+        VinaDbUtil.AddParameter(cmd, "@ServiceName", serviceName);
+        VinaDbUtil.AddParameter(cmd, "@ScheduledAt", scheduledAt.ToString("yyyy-MM-ddTHH:mm:ss"));
+        VinaDbUtil.AddParameter(cmd, "@FreedBayCode", string.IsNullOrWhiteSpace(freedBayCode) ? "KHOANG-01" : freedBayCode);
+        VinaDbUtil.AddParameter(cmd, "@CaseType", "NoShow");
+        VinaDbUtil.AddParameter(cmd, "@Reason", reason);
+        VinaDbUtil.AddParameter(cmd, "@EstimatedRevenue", estimatedRevenue);
+        VinaDbUtil.AddParameter(cmd, "@RecoveryStatus", "RecoverySent");
+        VinaDbUtil.AddParameter(cmd, "@RecoveryChannel", channel);
+        VinaDbUtil.AddParameter(cmd, "@RecoveryLink", recoveryLink);
+        VinaDbUtil.AddParameter(cmd, "@OfferNote", offerNote);
+        VinaDbUtil.AddParameter(cmd, "@RecoverySentAt", nowIso);
+        VinaDbUtil.AddParameter(cmd, "@BayStatus", "Freed");
+        VinaDbUtil.AddParameter(cmd, "@UpdatedAtUtc", nowIso);
+        VinaDbUtil.AddParameter(cmd, "@AuditJson", JsonSerializer.Serialize(audit, JsonOpts));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task MarkCaseRescheduledByBookingAsync(string bookingCode, DateTime newPreferredAt, string actor, CancellationToken ct)
+    {
+        await EnsureInitializedAsync(ct);
+        await using var conn = await VinaDbUtil.OpenConnectionAsync(_connStr, ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE BkNoShowCases
+            SET RecoveryStatus = 'Rescheduled',
+                OfferNote = @OfferNote,
+                UpdatedAtUtc = @UpdatedAtUtc
+            WHERE BookingCode = @BookingCode;
+            """;
+        VinaDbUtil.AddParameter(cmd, "@OfferNote", $"Đã đặt lại lịch {newPreferredAt:dd/MM/yyyy HH:mm} bởi {actor}");
+        VinaDbUtil.AddParameter(cmd, "@UpdatedAtUtc", DateTime.UtcNow.ToString("O"));
+        VinaDbUtil.AddParameter(cmd, "@BookingCode", bookingCode);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     private static async Task<List<NoShowCaseDto>> ReadAllCasesAsync(DbConnection conn, DbTransaction? tx, CancellationToken ct)
     {
         var list = new List<NoShowCaseDto>();

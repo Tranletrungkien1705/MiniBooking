@@ -63,12 +63,39 @@ const AUDIT_FIELD_LABELS = {
 };
 
 export default function NoShowWaitlistPage({ onToast, refreshKey }) {
-  const [mode, setMode] = useState('cases'); // 'cases' | 'waitlist'
+  const [mode, setMode] = useState('cases'); // 'cases' | 'waitlist' | 'recoveries'
   const [summary, setSummary] = useState(null);
   const [casesRes, setCasesRes] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [waitlistRes, setWaitlistRes] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
+  const [recoveriesRes, setRecoveriesRes] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+
+  // Mark-NoShow Workflow Modal
+  const [markModalOpen, setMarkModalOpen] = useState(false);
+  const [activeAppts, setActiveAppts] = useState([]);
+  const [markForm, setMarkForm] = useState({
+    bookingCode: '',
+    reason: 'Quá giờ hẹn > 30 phút không liên lạc được',
+    channel: 'ZNS+SMS',
+    validityHours: 48,
+    offerNote: 'Miễn phí kiểm tra 20 hạng mục + ưu tiên cầu nâng khi đặt lại trong 48h'
+  });
+  const [markResult, setMarkResult] = useState(null);
+
+  // 1-Click Token Reschedule Modal
+  const [reschedTarget, setReschedTarget] = useState(null);
+  const [reschedForm, setReschedForm] = useState({
+    newPreferredAt: (() => {
+      const d = new Date(Date.now() + 86400000);
+      d.setHours(9, 0, 0, 0);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    })(),
+    bayCode: '',
+    engineer: '',
+    advisorName: '',
+    note: 'Đặt lại lịch 1-click qua kênh phục hồi Zalo/SMS'
+  });
 
   // Filters
   const [q, setQ] = useState('');
@@ -108,14 +135,16 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
       if (statusFilter !== 'all' && mode === 'waitlist') wlParams.set('status', statusFilter);
       if (tierFilter !== 'all' && mode === 'waitlist') wlParams.set('tier', tierFilter);
 
-      const [sumData, cData, wData] = await Promise.all([
+      const [sumData, cData, wData, recData] = await Promise.all([
         api('/api/v1/noshow-waitlist/summary'),
         api(`/api/v1/noshow-waitlist/cases?${caseParams.toString()}`),
-        api(`/api/v1/noshow-waitlist/waitlist?${wlParams.toString()}`)
+        api(`/api/v1/noshow-waitlist/waitlist?${wlParams.toString()}`),
+        api(`/api/v1/noshow-recoveries?page=${mode === 'recoveries' ? page : 1}&pageSize=${pageSize}`).catch(() => ({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 }))
       ]);
       setSummary(sumData);
       setCasesRes(cData);
       setWaitlistRes(wData);
+      setRecoveriesRes(recData);
     } catch (err) {
       if (err.message !== 'AUTH_REQUIRED' && onToast) onToast(false, err.message);
     } finally {
@@ -244,6 +273,87 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
       bayCode: matchingFreed ? matchingFreed.freedBayCode : 'KHOANG-01',
       note: `Tự động lấp khoang cho khách ưu tiên #1 (${topWaitingCustomer.customerTier} · điểm ${topWaitingCustomer.priorityScore})`
     });
+  };
+
+  const openMarkNoShowModal = async () => {
+    setMarkResult(null);
+    setMarkModalOpen(true);
+    try {
+      const res = await api('/api/appointments?page=1&pageSize=50');
+      const eligible = (res.items || []).filter((a) => !['Done', 'Cancelled', 'NoShow', 'Rescheduled'].includes(a.status));
+      setActiveAppts(eligible);
+      if (eligible.length > 0) {
+        setMarkForm((f) => ({ ...f, bookingCode: eligible[0].code }));
+      }
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED' && onToast) onToast(false, err.message);
+    }
+  };
+
+  const submitMarkNoShow = async (e) => {
+    e.preventDefault();
+    if (!markForm.bookingCode) return;
+    setBusyId('mark-noshow');
+    try {
+      const res = await api(`/api/v1/bookings/${encodeURIComponent(markForm.bookingCode)}/mark-noshow`, {
+        method: 'POST',
+        body: {
+          reason: markForm.reason,
+          channel: markForm.channel,
+          validityHours: Number(markForm.validityHours || 48),
+          offerNote: markForm.offerNote
+        }
+      });
+      setMarkResult(res);
+      onToast?.(true, `Đã đánh dấu No-Show ${res.appointment.code} · Token ${res.recovery.rescheduleToken} · Mời ${res.waitlistOffers?.length || 0} khách Waitlist.`);
+      await loadData();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast?.(false, err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const suggestRoundRobinBay = async (dealerCode = 'VN001', preferredAt = null) => {
+    try {
+      const rr = await api('/api/v1/assignments/round-robin/next', {
+        method: 'POST',
+        body: { dealerCode, preferredAt, commitCursor: false }
+      });
+      return rr;
+    } catch {
+      return null;
+    }
+  };
+
+  const openTokenReschedule = async (rec) => {
+    setReschedTarget(rec);
+    const rr = await suggestRoundRobinBay(rec.dealerCode || 'VN001', reschedForm.newPreferredAt);
+    setReschedForm((f) => ({
+      ...f,
+      bayCode: rr?.selectedBayCode || rec.freedBayCode || 'KHOANG-01',
+      engineer: rr?.selectedEngineerName || '',
+      advisorName: rr?.selectedAdvisorName || ''
+    }));
+  };
+
+  const submitTokenReschedule = async (e) => {
+    e.preventDefault();
+    if (!reschedTarget) return;
+    setBusyId(`resched-${reschedTarget.rescheduleToken}`);
+    try {
+      const res = await api(`/api/v1/noshow-recoveries/${encodeURIComponent(reschedTarget.rescheduleToken)}/reschedule`, {
+        method: 'POST',
+        body: reschedForm
+      });
+      onToast?.(true, `Đã đặt lại lịch ${res.appointment.code} (${res.appointment.bayCode || 'Chưa gán khoang'}) thành công!`);
+      setReschedTarget(null);
+      await loadData();
+    } catch (err) {
+      if (err.message !== 'AUTH_REQUIRED') onToast?.(false, err.message);
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const toggleCaseCheck = (id) => {
@@ -432,7 +542,8 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
         viewMode={mode}
         viewModes={[
           { key: 'cases', label: `Hủy hẹn & No-Show (${summary?.totalCases ?? 0})` },
-          { key: 'waitlist', label: `Waitlist Lấp khoang (${summary?.totalWaitlist ?? 0})` }
+          { key: 'waitlist', label: `Waitlist Lấp khoang (${summary?.totalWaitlist ?? 0})` },
+          { key: 'recoveries', label: `Token Phục hồi (${recoveriesRes?.total ?? 0})` }
         ]}
         onViewModeChange={(nextMode) => {
           setMode(nextMode);
@@ -442,12 +553,28 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
           setPage(1);
           setSelectedCaseIds([]);
         }}
+        extra={
+          <button type="button" className="btn sm ghost" onClick={openMarkNoShowModal}>
+            Đánh dấu No-Show Lịch hẹn
+          </button>
+        }
         primaryAction={{
           label: 'Lấp khoang Top #1 Waitlist',
           onClick: quickAutoFillTop,
           disabled: !topWaitingCustomer || (summary?.freedBaysAvailable ?? 0) === 0
         }}
       />
+
+      <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <strong>Luồng NoShowWorkflow (3 bước tự động):</strong>{' '}
+          <span className="muted">1. Đánh dấu No-Show &amp; phát hành Token → 2. Mời Top Waitlist nhận khoang trống → 3. Gửi link ZNS/SMS đặt lại 1-click</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn xs danger" onClick={openMarkNoShowModal}>+ Đánh dấu No-Show &amp; Phát Token</button>
+          <button type="button" className="btn xs ghost" onClick={() => setMode('recoveries')}>Xem Token Phục hồi ({recoveriesRes?.total ?? 0})</button>
+        </div>
+      </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
@@ -575,6 +702,76 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
                   pageSize={casesRes.pageSize}
                   total={casesRes.total}
                   totalPages={casesRes.totalPages}
+                  onPageChange={setPage}
+                  onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
+                />
+              </div>
+            </>
+          )
+        ) : mode === 'recoveries' ? (
+          (recoveriesRes.items || []).length === 0 ? (
+            <VinaEmptyState
+              title="Chưa có Token phục hồi No-Show nào"
+              description="Nhấn 'Đánh dấu No-Show Lịch hẹn' để phát hành Token đặt lại lịch & tự động mời khách Waitlist."
+              action={{ label: 'Đánh dấu No-Show Lịch hẹn', onClick: openMarkNoShowModal }}
+            />
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table data-no-row-detail="true">
+                  <thead>
+                    <tr>
+                      <th>Mã phục hồi / Lịch</th>
+                      <th>Khách hàng &amp; Xe</th>
+                      <th>Token &amp; Link ZNS/SMS</th>
+                      <th>Khoang nhả / Mời Waitlist</th>
+                      <th>Trạng thái</th>
+                      <th style={{ textAlign: 'right' }}>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recoveriesRes.items.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <div className="mono" style={{ fontWeight: 700 }}>{r.recoveryCode}</div>
+                          <div className="muted" style={{ fontSize: 12 }}>{r.appointmentCode} · {fmtDT(r.scheduledAt)}</div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{r.customerName}</div>
+                          <div className="muted mono" style={{ fontSize: 12 }}>{r.phone} · {r.plate || '—'}</div>
+                        </td>
+                        <td>
+                          <div className="mono" style={{ fontWeight: 700, color: '#0369a1' }}>{r.rescheduleToken}</div>
+                          <div className="muted" style={{ fontSize: 11, wordBreak: 'break-all' }}>{r.rescheduleLink}</div>
+                        </td>
+                        <td>
+                          <span className="badge primary">{r.dealerCode}</span>{' '}
+                          <span className="mono">{r.freedBayCode || '—'}</span>
+                          <div className="muted" style={{ fontSize: 11 }}>Đã mời Waitlist: <strong>{r.waitlistOfferedCount}</strong></div>
+                        </td>
+                        <td>
+                          <span className={`badge ${r.status === 'Rescheduled' ? 'success' : 'info'}`}>{r.status}</span>
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {r.status !== 'Rescheduled' ? (
+                            <button type="button" className="btn xs" onClick={() => openTokenReschedule(r)}>
+                              Đặt lại lịch 1-Click
+                            </button>
+                          ) : (
+                            <span className="muted" style={{ fontSize: 12 }}>Đã khôi phục</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ padding: '10px 14px' }}>
+                <PaginationBar
+                  page={recoveriesRes.page}
+                  pageSize={recoveriesRes.pageSize}
+                  total={recoveriesRes.total}
+                  totalPages={recoveriesRes.totalPages}
                   onPageChange={setPage}
                   onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
                 />
@@ -820,12 +1017,27 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
             </label>
             <label style={{ display: 'grid', gap: 4 }}>
               <span>Mã khoang gán</span>
-              <input
-                type="text"
-                value={autoFillForm.bayCode}
-                onChange={(e) => setAutoFillForm((f) => ({ ...f, bayCode: e.target.value }))}
-                placeholder="VD: KHOANG-01"
-              />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  value={autoFillForm.bayCode}
+                  onChange={(e) => setAutoFillForm((f) => ({ ...f, bayCode: e.target.value }))}
+                  placeholder="VD: KHOANG-01"
+                />
+                <button
+                  type="button"
+                  className="btn xs ghost"
+                  onClick={async () => {
+                    const rr = await suggestRoundRobinBay(autoFillTarget.dealerCode || 'VN001');
+                    if (rr?.selectedBayCode) {
+                      setAutoFillForm((f) => ({ ...f, bayCode: rr.selectedBayCode }));
+                      onToast?.(true, `Round-Robin đề xuất khoang ${rr.selectedBayCode} (${rr.selectedAdvisorName})`);
+                    }
+                  }}
+                >
+                  Gợi ý Round-Robin
+                </button>
+              </div>
             </label>
             <label style={{ display: 'grid', gap: 4 }}>
               <span>Ghi chú điều phối (lưu nhật ký xử lý)</span>
@@ -847,6 +1059,117 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
         entries={auditState.entries}
         fieldLabels={AUDIT_FIELD_LABELS}
       />
+
+      {markModalOpen && (
+        <Modal
+          title="Đánh dấu No-Show Lịch hẹn & Tự động Phục hồi"
+          wide
+          onClose={() => setMarkModalOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn gray sm" onClick={() => setMarkModalOpen(false)}>Đóng</button>
+              <button type="submit" form="mark-noshow-form" className="btn danger sm" disabled={busyId === 'mark-noshow' || !markForm.bookingCode}>
+                {busyId === 'mark-noshow' ? 'Đang xử lý...' : 'Xác nhận No-Show & Phát Token'}
+              </button>
+            </>
+          }
+        >
+          <form id="mark-noshow-form" onSubmit={submitMarkNoShow} style={{ display: 'grid', gap: 12 }}>
+            <div className="form-grid">
+              <div>
+                <label>Chọn lịch hẹn cần đánh dấu No-Show *</label>
+                <select required value={markForm.bookingCode} onChange={(e) => setMarkForm((f) => ({ ...f, bookingCode: e.target.value }))}>
+                  {activeAppts.length === 0 && <option value="">-- Không có lịch hẹn mở --</option>}
+                  {activeAppts.map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.code} · {a.customerName} ({a.plate || a.phone}) · {fmtDT(a.preferredAt)} [{a.status}]
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label>Kênh gửi Token phục hồi</label>
+                <select value={markForm.channel} onChange={(e) => setMarkForm((f) => ({ ...f, channel: e.target.value }))}>
+                  <option value="ZNS+SMS">Zalo ZNS + SMS</option>
+                  <option value="ZNS">Chỉ Zalo ZNS</option>
+                  <option value="SMS">Chỉ SMS Brandname</option>
+                </select>
+              </div>
+              <div>
+                <label>Hiệu lực Token (giờ)</label>
+                <input type="number" min="4" max="168" value={markForm.validityHours} onChange={(e) => setMarkForm((f) => ({ ...f, validityHours: e.target.value }))} />
+              </div>
+              <div>
+                <label>Lý do No-Show</label>
+                <input value={markForm.reason} onChange={(e) => setMarkForm((f) => ({ ...f, reason: e.target.value }))} />
+              </div>
+            </div>
+            <div>
+              <label>Ưu đãi giữ chân gửi kèm</label>
+              <textarea rows={2} value={markForm.offerNote} onChange={(e) => setMarkForm((f) => ({ ...f, offerNote: e.target.value }))} />
+            </div>
+
+            {markResult && (
+              <div className="flash ok" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                <div>
+                  <strong>Đã kích hoạt No-Show Recovery thành công cho {markResult.appointment?.code}!</strong>
+                </div>
+                <div style={{ fontSize: 12 }}>
+                  Token: <strong className="mono">{markResult.recovery?.rescheduleToken}</strong> ·
+                  Link: <span className="mono">{markResult.recovery?.rescheduleLink}</span>
+                </div>
+                <div style={{ fontSize: 12 }}>
+                  Đã tự động gửi lời mời nhận slot tới <strong>{markResult.waitlistOffers?.length || 0}</strong> khách Waitlist và xếp hàng <strong>{markResult.notificationsQueued}</strong> tin nhắn ZNS/SMS.
+                </div>
+              </div>
+            )}
+          </form>
+        </Modal>
+      )}
+
+      {reschedTarget && (
+        <Modal
+          title={`Đặt lại lịch 1-Click qua Token · ${reschedTarget.appointmentCode}`}
+          onClose={() => setReschedTarget(null)}
+          footer={
+            <>
+              <button type="button" className="btn gray sm" onClick={() => setReschedTarget(null)}>Hủy</button>
+              <button type="submit" form="token-resched-form" className="btn sm" disabled={busyId === `resched-${reschedTarget.rescheduleToken}`}>
+                {busyId === `resched-${reschedTarget.rescheduleToken}` ? 'Đang xếp lịch...' : 'Xác nhận Đặt lại lịch (Confirmed)'}
+              </button>
+            </>
+          }
+        >
+          <form id="token-resched-form" onSubmit={submitTokenReschedule} style={{ display: 'grid', gap: 12 }}>
+            <div className="muted" style={{ fontSize: 13 }}>
+              Khách hàng: <strong>{reschedTarget.customerName}</strong> ({reschedTarget.phone}) · Token: <strong className="mono">{reschedTarget.rescheduleToken}</strong>
+            </div>
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span>Thời gian hẹn mới *</span>
+              <input
+                type="datetime-local"
+                required
+                value={reschedForm.newPreferredAt}
+                onChange={(e) => setReschedForm((f) => ({ ...f, newPreferredAt: e.target.value }))}
+              />
+            </label>
+            <div className="form-grid">
+              <label style={{ display: 'grid', gap: 4 }}>
+                <span>Khoang (Round-Robin gợi ý)</span>
+                <input value={reschedForm.bayCode} onChange={(e) => setReschedForm((f) => ({ ...f, bayCode: e.target.value }))} />
+              </label>
+              <label style={{ display: 'grid', gap: 4 }}>
+                <span>Cố vấn dịch vụ</span>
+                <input value={reschedForm.advisorName} onChange={(e) => setReschedForm((f) => ({ ...f, advisorName: e.target.value }))} />
+              </label>
+            </div>
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span>Ghi chú khôi phục</span>
+              <input value={reschedForm.note} onChange={(e) => setReschedForm((f) => ({ ...f, note: e.target.value }))} />
+            </label>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

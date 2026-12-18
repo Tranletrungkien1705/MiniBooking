@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, downloadExport, exportTable, fmtDT, fmtMoney } from '../api';
+import SlaAutomationDrawer from '../components/SlaAutomationDrawer';
 import { Icon, PaginationBar, StatusBadge } from '../components/UiKit';
-import { useVinaPageExport } from '../vinacore-ui';
+import { useVinaPageExport, VinaSavedViewsBar } from '../vinacore-ui';
 
 export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
   const [searchParams] = useSearchParams();
@@ -12,6 +13,8 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(true);
+  const [applyTick, setApplyTick] = useState(0);
+  const [slaOpen, setSlaOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -38,7 +41,40 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
     setFilters((f) => (f.status === st ? f : { ...f, status: st }));
   }, [searchParams]);
 
-  useEffect(() => { load(); }, [page, pageSize, filters.status, filters.dealer, filters.date, refreshKey]);
+  useEffect(() => { load(); }, [page, pageSize, filters.status, filters.dealer, filters.date, applyTick, refreshKey]);
+
+  const savedViewFilters = useMemo(() => ({
+    q: filters.q,
+    status: filters.status,
+    dealer: filters.dealer,
+    date: filters.date
+  }), [filters]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const builtInViews = useMemo(() => [
+    { id: 'appt_requested', name: 'Chờ xác nhận', filters: { q: '', status: 'Requested', dealer: '', date: '' } },
+    { id: 'appt_confirmed', name: 'Đã xác nhận', filters: { q: '', status: 'Confirmed', dealer: '', date: '' } },
+    { id: 'appt_inservice', name: 'Đang sửa chữa', filters: { q: '', status: 'InService', dealer: '', date: '' } },
+    { id: 'appt_noshow', name: 'No-Show', filters: { q: '', status: 'NoShow', dealer: '', date: '' } },
+    { id: 'appt_today', name: 'Lịch hôm nay', filters: { q: '', status: '', dealer: '', date: todayIso } }
+  ], [todayIso]);
+
+  const applySavedView = (vf) => {
+    setFilters({
+      q: vf?.q || '',
+      status: vf?.status || '',
+      dealer: vf?.dealer || '',
+      date: vf?.date || ''
+    });
+    setPage(1);
+    setApplyTick((t) => t + 1);
+  };
+
+  const resetSavedView = () => {
+    setFilters({ q: '', status: '', dealer: '', date: '' });
+    setPage(1);
+    setApplyTick((t) => t + 1);
+  };
 
   const quickStep = async (url, msg) => {
     try {
@@ -94,10 +130,25 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
           <div className="muted">Booked → Confirmed (SMS/ZNS) → CheckedIn (RO) → AssignedBayAndTech → InService → QC → ReadyForPickup → Completed / NoShow / Cancelled</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn sm ghost" onClick={() => setSlaOpen(true)}>
+            <Icon name="bell" size={14} /> Quy tắc SLA &amp; Tự động hóa
+          </button>
           <button type="button" className="btn sm" onClick={() => onOpenNew()}>
             <Icon name="plus" size={14} /> Đặt lịch mới
           </button>
         </div>
+      </div>
+
+      <div style={{ marginBottom: 10 }}>
+        <VinaSavedViewsBar
+          appCode="minibooking"
+          screenKey="appointments"
+          apiBaseUrl="/api/v1/saved-views"
+          currentFilters={savedViewFilters}
+          defaultViews={builtInViews}
+          onApplyView={applySavedView}
+          onResetFilters={resetSavedView}
+        />
       </div>
 
       <div className="filter-bar">
@@ -248,6 +299,13 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
           onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
         />
       </div>
+
+      <SlaAutomationDrawer
+        open={slaOpen}
+        onClose={() => setSlaOpen(false)}
+        onToast={onToast}
+        onOpenDetail={onOpenDetail}
+      />
     </div>
   );
 }

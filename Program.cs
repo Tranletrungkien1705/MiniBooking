@@ -14,6 +14,7 @@ using VinaCore.Core;
 using VinaCore.Core.Auth;
 using VinaCore.Core.Consent;
 using VinaCore.Core.Copilot;
+using VinaCore.Core.SavedViews;
 
 LowMemPdfWriter.EnsureFontResolver();
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
@@ -36,7 +37,9 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IMasterAndBiService, MasterAndBiService>();
 builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddScoped<IRoundRobinAndRoutingService, RoundRobinAndRoutingService>();
 builder.Services.AddSingleton<NoShowWaitlistStore>();
+builder.Services.AddHostedService<SlaBreachEscalationWorker>();
 builder.Services.AddHttpClient();
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
@@ -639,6 +642,8 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
 }).RequireAuthorization();
 
 app.MapNoShowWaitlistEndpoints();
+app.MapCrmAutomationEndpoints();
+app.MapVinaSavedViews();
 app.MapVinaConsentEndpoints();
 app.MapVinaCopilotEndpoints();
 app.MapFallbackToFile("index.html");

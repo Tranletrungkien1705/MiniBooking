@@ -27,6 +27,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
     public DbSet<ServiceRecallCampaign> ServiceRecallCampaigns => Set<ServiceRecallCampaign>();
     public DbSet<RecallBookingItem> RecallBookingItems => Set<RecallBookingItem>();
     public DbSet<NotificationQueueItem> NotificationQueueItems => Set<NotificationQueueItem>();
+    public DbSet<RoutingForm> RoutingForms => Set<RoutingForm>();
+    public DbSet<AgentAssignmentPool> AgentAssignmentPools => Set<AgentAssignmentPool>();
+    public DbSet<NoShowRecovery> NoShowRecoveries => Set<NoShowRecovery>();
+    public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
+    public DbSet<SlaEscalationLog> SlaEscalationLogs => Set<SlaEscalationLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -49,5 +54,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
         b.Entity<TestDriveBooking>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
         b.Entity<ServiceRecallCampaign>().HasIndex(x => new { x.OrgId, x.CampaignCode }).IsUnique();
         b.Entity<NotificationQueueItem>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<RoutingForm>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<AgentAssignmentPool>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<NoShowRecovery>().HasIndex(x => new { x.OrgId, x.RecoveryCode }).IsUnique();
+        b.Entity<NoShowRecovery>().HasIndex(x => x.RescheduleToken).IsUnique();
+        b.Entity<AutomationRule>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+        b.Entity<SlaEscalationLog>().HasIndex(x => new { x.OrgId, x.EntityCode, x.RuleCode });
     }
 }

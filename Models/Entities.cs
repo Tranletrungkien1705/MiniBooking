@@ -488,3 +488,119 @@ public sealed class NotificationQueueItem
     public string? ErrorMessage { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
+
+// ===== WAVE 4 BIZ-DEPTH ENTITIES: ROUTING FORMS, WEIGHTED ROUND-ROBIN POOLS, NO-SHOW RECOVERY, SLA & AUTOMATION RULES =====
+
+/// <summary>Biểu mẫu sàng lọc & phân luồng đặt lịch trước (Pre-Qualification Routing Form).</summary>
+public sealed class RoutingForm
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public string ChannelCode { get; set; } = "Portal";
+    public string QuestionsJson { get; set; } = "[]";
+    public string RulesJson { get; set; } = "[]";
+    public string DefaultDealerCode { get; set; } = "VN001";
+    public string? DefaultPolicyCode { get; set; }
+    public int SubmissionCount { get; set; }
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Cấu hình phân bổ tải Weighted Round-Robin cho Cố vấn / Khoang / KTV.</summary>
+public sealed class AgentAssignmentPool
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string TargetType { get; set; } = "AdvisorAndBay"; // Advisor | Bay | Engineer | AdvisorAndBay
+    public string Strategy { get; set; } = "WeightedRoundRobin"; // WeightedRoundRobin | LeastLoad | SkillMatch
+    public bool RespectBufferMinutes { get; set; } = true;
+    public int DefaultBufferMinutes { get; set; } = 15;
+    public int MaxConcurrentLoad { get; set; } = 4;
+    public string WeightsJson { get; set; } = "[]";
+    public int CursorIndex { get; set; }
+    public string? LastAssignedCode { get; set; }
+    public int TotalAssignedCount { get; set; }
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Hồ sơ phục hồi No-Show kèm Token đặt lại lịch & chào mời Waitlist tự động.</summary>
+public sealed class NoShowRecovery
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string RecoveryCode { get; set; } = "";
+    public long AppointmentId { get; set; }
+    public string AppointmentCode { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Plate { get; set; }
+    public string DealerCode { get; set; } = "VN001";
+    public string? FreedBayCode { get; set; }
+    public DateTime ScheduledAt { get; set; }
+    public string RescheduleToken { get; set; } = "";
+    public string RescheduleLink { get; set; } = "";
+    public string Channel { get; set; } = "ZNS+SMS";
+    public string OfferNote { get; set; } = "";
+    public int WaitlistOfferedCount { get; set; }
+    public string? OfferedWaitlistCodes { get; set; }
+    public string Status { get; set; } = "TokenIssued"; // TokenIssued | RecoverySent | Rescheduled | Expired
+    public DateTime ExpiresAt { get; set; } = DateTime.Now.AddHours(48);
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? RecoveredAt { get; set; }
+}
+
+/// <summary>Chính sách SLA & Quy tắc Tự động hóa điều phối lịch hẹn.</summary>
+public sealed class AutomationRule
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public string RuleType { get; set; } = "SlaEscalation"; // SlaEscalation | AutoConfirm | NoShowAutoRecover | WaitlistAutoFill
+    public string TriggerEvent { get; set; } = "SlaBreach"; // SlaBreach | BookingCreated | MarkedNoShow | BayFreed
+    public string TargetStatus { get; set; } = "Requested"; // Requested | Confirmed | Waitlisted | NoShow
+    public int SlaThresholdMinutes { get; set; } = 30;
+    public string ConditionJson { get; set; } = "{}";
+    public string ActionType { get; set; } = "EscalateAndNotify"; // EscalateAndNotify | AutoAssignRoundRobin | SendZnsOffer | PromoteWaitlist
+    public string EscalateToRole { get; set; } = "Quản đốc Xưởng";
+    public string NotifyChannel { get; set; } = "ZNS+SMS";
+    public string ActionConfigJson { get; set; } = "{}";
+    public int Priority { get; set; } = 1;
+    public DateTime? LastRunAt { get; set; }
+    public int ExecutionCount { get; set; }
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Nhật ký cảnh báo & leo thang vi phạm SLA lịch hẹn.</summary>
+public sealed class SlaEscalationLog
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string RuleCode { get; set; } = "";
+    public string RuleName { get; set; } = "";
+    public string EntityType { get; set; } = "Appointment";
+    public string EntityCode { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string DealerCode { get; set; } = "VN001";
+    public string CurrentStatus { get; set; } = "";
+    public int OverdueMinutes { get; set; }
+    public int SlaThresholdMinutes { get; set; }
+    public string EscalateToRole { get; set; } = "";
+    public string ActionTaken { get; set; } = "";
+    public string Status { get; set; } = "Escalated"; // Escalated | Acknowledged | Resolved
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? ResolvedAt { get; set; }
+}

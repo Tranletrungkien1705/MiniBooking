@@ -610,7 +610,255 @@ public static class Seeder
             );
         }
 
+        await SeedWave4BizDepthAsync(db, orgId, now);
+
         await db.SaveChangesAsync();
+    }
+
+    private static async Task SeedWave4BizDepthAsync(AppDbContext db, Guid orgId, DateTime now)
+    {
+        var seedPools = new[]
+        {
+            new AgentAssignmentPool
+            {
+                OrgId = orgId,
+                Code = "POOL-VN001-ALL",
+                Name = "Pool Weighted Round-Robin Xưởng Cầu Giấy (VN001)",
+                DealerCode = "VN001",
+                TargetType = "AdvisorAndBay",
+                Strategy = "WeightedRoundRobin",
+                RespectBufferMinutes = true,
+                DefaultBufferMinutes = 15,
+                MaxConcurrentLoad = 4,
+                WeightsJson = """
+                    [
+                      {"memberCode":"CVDV-01","memberName":"CVDV Lê Thị Hương","memberType":"Advisor","weight":3,"bayCode":"KHOANG-01","engineerCode":"KTV-01","engineerName":"Nguyễn Văn Hùng","bayGroup":"EM","skillTag":"Bảo dưỡng nhanh","maxLoad":4,"active":true},
+                      {"memberCode":"CVDV-02","memberName":"CVDV Phạm Thanh","memberType":"Advisor","weight":2,"bayCode":"KHOANG-02","engineerCode":"KTV-02","engineerName":"Trần Minh Tuấn","bayGroup":"SCC","skillTag":"Máy gầm","maxLoad":4,"active":true},
+                      {"memberCode":"CVDV-03","memberName":"CVDV Trần Đức Minh","memberType":"Advisor","weight":2,"bayCode":"KHOANG-03","engineerCode":"KTV-03","engineerName":"Lê Đức Anh","bayGroup":"SCC","skillTag":"Điện & Chẩn đoán","maxLoad":4,"active":true},
+                      {"memberCode":"CVDV-04","memberName":"CVDV Nguyễn Thu Trang","memberType":"Advisor","weight":1,"bayCode":"KHOANG-08","engineerCode":"KTV-01","engineerName":"Nguyễn Văn Hùng","bayGroup":"EM","skillTag":"Tiếp nhận nhanh","maxLoad":3,"active":true}
+                    ]
+                    """,
+                CursorIndex = 0,
+                LastAssignedCode = "CVDV-01",
+                TotalAssignedCount = 12,
+                Active = true,
+                CreatedAt = now.AddDays(-7),
+                UpdatedAt = now
+            },
+            new AgentAssignmentPool
+            {
+                OrgId = orgId,
+                Code = "POOL-VN001-EV",
+                Name = "Pool Chuyên gia Xe điện EV & IONIQ 5 (VN001)",
+                DealerCode = "VN001",
+                TargetType = "AdvisorAndBay",
+                Strategy = "WeightedRoundRobin",
+                RespectBufferMinutes = true,
+                DefaultBufferMinutes = 20,
+                MaxConcurrentLoad = 3,
+                WeightsJson = """
+                    [
+                      {"memberCode":"CVDV-05","memberName":"CVDV Vũ Hoàng Nam","memberType":"Advisor","weight":3,"bayCode":"KHOANG-05","engineerCode":"KTV-06","engineerName":"Bùi Hoàng Long","bayGroup":"EV","skillTag":"EV","maxLoad":3,"active":true},
+                      {"memberCode":"CVDV-01","memberName":"CVDV Lê Thị Hương","memberType":"Advisor","weight":1,"bayCode":"KHOANG-07","engineerCode":"KTV-03","engineerName":"Lê Đức Anh","bayGroup":"EV","skillTag":"Điện & Chẩn đoán","maxLoad":3,"active":true}
+                    ]
+                    """,
+                CursorIndex = 0,
+                LastAssignedCode = "CVDV-05",
+                TotalAssignedCount = 5,
+                Active = true,
+                CreatedAt = now.AddDays(-5),
+                UpdatedAt = now
+            },
+            new AgentAssignmentPool
+            {
+                OrgId = orgId,
+                Code = "POOL-VN002-EXPRESS",
+                Name = "Pool Bảo dưỡng Nhanh Long Biên (VN002)",
+                DealerCode = "VN002",
+                TargetType = "AdvisorAndBay",
+                Strategy = "LeastLoad",
+                RespectBufferMinutes = true,
+                DefaultBufferMinutes = 15,
+                MaxConcurrentLoad = 4,
+                WeightsJson = """
+                    [
+                      {"memberCode":"CVDV-06","memberName":"CVDV Đỗ Lan Anh","memberType":"Advisor","weight":2,"bayCode":"KHOANG-01","engineerCode":"KTV-01","engineerName":"Nguyễn Văn Hùng","bayGroup":"EM","skillTag":"Bảo dưỡng nhanh","maxLoad":4,"active":true}
+                    ]
+                    """,
+                CursorIndex = 0,
+                LastAssignedCode = "CVDV-06",
+                TotalAssignedCount = 3,
+                Active = true,
+                CreatedAt = now.AddDays(-4),
+                UpdatedAt = now
+            }
+        };
+        foreach (var pool in seedPools)
+        {
+            if (!await db.AgentAssignmentPools.AnyAsync(x => x.OrgId == orgId && x.Code == pool.Code))
+                db.AgentAssignmentPools.Add(pool);
+        }
+
+        var seedForms = new[]
+        {
+            new RoutingForm
+            {
+                OrgId = orgId,
+                Code = "RF-SERVICE-PREQUAL",
+                Name = "Biểu mẫu Sàng lọc & Phân luồng Đặt lịch Xưởng",
+                Description = "Thu thập loại nhiên liệu, số ODO và triệu chứng xe trước khi định tuyến khoang & Cố vấn Weighted Round-Robin.",
+                ChannelCode = "Portal",
+                DefaultDealerCode = "VN001",
+                DefaultPolicyCode = "POOL-VN001-ALL",
+                QuestionsJson = """
+                    [
+                      {"key":"fuelType","label":"Loại nhiên liệu / Dòng xe","type":"select","options":["Xăng","Dầu","Hybrid","EV"],"required":true},
+                      {"key":"odometerKm","label":"Số ODO hiện tại (km)","type":"number","options":[],"required":true},
+                      {"key":"symptom","label":"Triệu chứng / Nhu cầu chính","type":"select","options":["Bảo dưỡng định kỳ","Tiếng ồn gầm / Phanh","Điện / Điều hòa","Kiểm tra Pin EV / BMS","Đồng sơn bảo hiểm"],"required":true},
+                      {"key":"urgent","label":"Mức độ khẩn cấp","type":"select","options":["Bình thường","Ưu tiên trong ngày","Xe nằm đường"],"required":false}
+                    ]
+                    """,
+                RulesJson = """
+                    [
+                      {"id":"r-ev","name":"Xe điện EV / Kiểm tra BMS -> Pool Chuyên gia EV","priority":1,"conditions":[{"field":"fuelType","op":"eq","value":"EV"}],"targetDealerCode":"VN001","targetBayGroup":"EV","targetBayType":"Điện & Chẩn đoán","targetServiceCode":"EV-CHECK","assignmentPolicyCode":"POOL-VN001-EV","estimatedMinutes":60,"autoConfirm":true},
+                      {"id":"r-40k","name":"Bảo dưỡng cấp lớn ODO >= 40.000 km","priority":2,"conditions":[{"field":"odometerKm","op":"gte","value":"40000"}],"targetDealerCode":"VN001","targetBayGroup":"EM","targetBayType":"Bảo dưỡng nhanh","targetServiceCode":"BD-40K","assignmentPolicyCode":"POOL-VN001-ALL","estimatedMinutes":120,"autoConfirm":false},
+                      {"id":"r-gam","name":"Tiếng ồn gầm / Phanh -> Khoang Máy gầm","priority":3,"conditions":[{"field":"symptom","op":"contains","value":"gầm"}],"targetDealerCode":"VN001","targetBayGroup":"SCC","targetBayType":"Máy gầm","targetServiceCode":"SC-GAM","assignmentPolicyCode":"POOL-VN001-ALL","estimatedMinutes":120,"autoConfirm":false},
+                      {"id":"r-paint","name":"Đồng sơn bảo hiểm -> Khoang Đồng sơn","priority":4,"conditions":[{"field":"symptom","op":"contains","value":"Đồng sơn"}],"targetDealerCode":"VN001","targetBayGroup":"BP","targetBayType":"Đồng sơn","targetServiceCode":"DS-BH","assignmentPolicyCode":"POOL-VN001-ALL","estimatedMinutes":240,"autoConfirm":false}
+                    ]
+                    """,
+                SubmissionCount = 28,
+                Active = true,
+                CreatedAt = now.AddDays(-7),
+                UpdatedAt = now
+            },
+            new RoutingForm
+            {
+                OrgId = orgId,
+                Code = "RF-RECALL-WARRANTY",
+                Name = "Biểu mẫu Tiếp nhận Triệu hồi & Bảo hành Điện tử",
+                Description = "Ưu tiên luồng chiến dịch triệu hồi hãng & bảo hành miễn phí không chờ.",
+                ChannelCode = "ZaloMiniApp",
+                DefaultDealerCode = "VN001",
+                DefaultPolicyCode = "POOL-VN001-EV",
+                QuestionsJson = """
+                    [
+                      {"key":"hasRecallNotice","label":"Xe có thông báo triệu hồi / VIN?","type":"select","options":["Có mã Recall","Kiểm tra bảo hành","Đổi trả linh kiện NSX"],"required":true},
+                      {"key":"fuelType","label":"Loại xe","type":"select","options":["Xăng","Hybrid","EV"],"required":true}
+                    ]
+                    """,
+                RulesJson = """
+                    [
+                      {"id":"r-war","name":"Đổi trả linh kiện NSX -> Khoang Bảo hành","priority":1,"conditions":[{"field":"hasRecallNotice","op":"contains","value":"linh kiện"}],"targetDealerCode":"VN001","targetBayGroup":"EV","targetBayType":"Bảo hành điện tử","targetServiceCode":"DT-NSX","assignmentPolicyCode":"POOL-VN001-EV","estimatedMinutes":90,"autoConfirm":true}
+                    ]
+                    """,
+                SubmissionCount = 9,
+                Active = true,
+                CreatedAt = now.AddDays(-5),
+                UpdatedAt = now
+            }
+        };
+        foreach (var form in seedForms)
+        {
+            if (!await db.RoutingForms.AnyAsync(x => x.OrgId == orgId && x.Code == form.Code))
+                db.RoutingForms.Add(form);
+        }
+
+        var seedRules = new[]
+        {
+            new AutomationRule
+            {
+                OrgId = orgId,
+                Code = "AUTO-SLA-UNCONFIRMED",
+                Name = "Cảnh báo SLA Lịch mới quá 30 phút chưa xác nhận",
+                Description = "Quét các lịch hẹn ở trạng thái Requested quá 30 phút kể từ lúc đặt chưa chuyển Confirmed để leo thang Trưởng Lễ tân.",
+                RuleType = "SlaEscalation",
+                TriggerEvent = "SlaBreach",
+                TargetStatus = "Requested",
+                SlaThresholdMinutes = 30,
+                ConditionJson = """{"includePastPreferredAt":true}""",
+                ActionType = "EscalateAndNotify",
+                EscalateToRole = "Trưởng bộ phận Lễ tân",
+                NotifyChannel = "Zalo+SMS",
+                ActionConfigJson = """{"autoQueueNotification":true}""",
+                Priority = 1,
+                ExecutionCount = 4,
+                LastRunAt = now.AddMinutes(-20),
+                Active = true,
+                CreatedAt = now.AddDays(-7),
+                UpdatedAt = now
+            },
+            new AutomationRule
+            {
+                OrgId = orgId,
+                Code = "AUTO-SLA-CONFIRMED-LATE",
+                Name = "Cảnh báo SLA Quá giờ hẹn 15 phút chưa Check-in",
+                Description = "Khi lịch Confirmed đã quá PreferredAt > 15 phút chưa Check-in, cảnh báo Quản đốc Xưởng và đề xuất kích hoạt No-Show Recovery.",
+                RuleType = "SlaEscalation",
+                TriggerEvent = "SlaBreach",
+                TargetStatus = "Confirmed",
+                SlaThresholdMinutes = 15,
+                ConditionJson = """{"checkPreferredAtOverdue":true}""",
+                ActionType = "EscalateAndNotify",
+                EscalateToRole = "Quản đốc Xưởng",
+                NotifyChannel = "Zalo+Call",
+                ActionConfigJson = """{"suggestNoShowRecovery":true}""",
+                Priority = 2,
+                ExecutionCount = 3,
+                LastRunAt = now.AddMinutes(-20),
+                Active = true,
+                CreatedAt = now.AddDays(-7),
+                UpdatedAt = now
+            },
+            new AutomationRule
+            {
+                OrgId = orgId,
+                Code = "AUTO-SLA-WAITLIST-LONG",
+                Name = "Leo thang Hàng chờ Waitlist quá 60 phút chưa gán slot",
+                Description = "Quét khách hàng trong Waitlist chờ quá 60 phút để ưu tiên đề xuất lấp khoang trống.",
+                RuleType = "SlaEscalation",
+                TriggerEvent = "SlaBreach",
+                TargetStatus = "Waitlisted",
+                SlaThresholdMinutes = 60,
+                ConditionJson = """{"minPriority":1}""",
+                ActionType = "PromoteWaitlist",
+                EscalateToRole = "Điều phối viên Xưởng",
+                NotifyChannel = "ZNS",
+                ActionConfigJson = """{"offerFreedBay":true}""",
+                Priority = 3,
+                ExecutionCount = 2,
+                LastRunAt = now.AddMinutes(-20),
+                Active = true,
+                CreatedAt = now.AddDays(-6),
+                UpdatedAt = now
+            },
+            new AutomationRule
+            {
+                OrgId = orgId,
+                Code = "AUTO-NOSHOW-RECOVER",
+                Name = "Tự động phát hành Token & Mời Waitlist khi No-Show",
+                Description = "Khi lịch chuyển sang NoShow, tự động cấp link dời lịch 48h qua ZNS+SMS và mời Top 3 khách Waitlist.",
+                RuleType = "NoShowAutoRecover",
+                TriggerEvent = "MarkedNoShow",
+                TargetStatus = "NoShow",
+                SlaThresholdMinutes = 5,
+                ConditionJson = """{"validityHours":48}""",
+                ActionType = "SendZnsOffer",
+                EscalateToRole = "CSKH",
+                NotifyChannel = "ZNS+SMS",
+                ActionConfigJson = """{"offerNote":"Miễn phí kiểm tra 20 hạng mục khi đặt lại trong 48h"}""",
+                Priority = 4,
+                ExecutionCount = 6,
+                LastRunAt = now.AddHours(-1),
+                Active = true,
+                CreatedAt = now.AddDays(-7),
+                UpdatedAt = now
+            }
+        };
+        foreach (var rule in seedRules)
+        {
+            if (!await db.AutomationRules.AnyAsync(x => x.OrgId == orgId && x.Code == rule.Code))
+                db.AutomationRules.Add(rule);
+        }
     }
 
     private static async Task MigrateSqliteAutoAsync(AppDbContext db)
@@ -680,7 +928,12 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS TestDriveBookings (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', VehicleCode TEXT NOT NULL DEFAULT '', Model TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', CustomerName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', DriverLicenseNo TEXT NULL, AdvisorName TEXT NOT NULL DEFAULT '', StartAt TEXT NOT NULL DEFAULT '', EndAt TEXT NOT NULL DEFAULT '', StartOdoKm INTEGER NULL, EndOdoKm INTEGER NULL, FeedbackRating INTEGER NULL, Status TEXT NOT NULL DEFAULT 'Scheduled', Note TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')",
             "CREATE TABLE IF NOT EXISTS ServiceRecallCampaigns (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, CampaignCode TEXT NOT NULL DEFAULT '', Title TEXT NOT NULL DEFAULT '', ModelScope TEXT NOT NULL DEFAULT '', Severity TEXT NOT NULL DEFAULT 'Safety', EstimatedMinutes INTEGER NOT NULL DEFAULT 60, PartsKitCode TEXT NULL, AffectedCount INTEGER NOT NULL DEFAULT 0, BookedCount INTEGER NOT NULL DEFAULT 0, CompletedCount INTEGER NOT NULL DEFAULT 0, Status TEXT NOT NULL DEFAULT 'Open', DueDate TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')",
             "CREATE TABLE IF NOT EXISTS RecallBookingItems (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, CampaignCode TEXT NOT NULL DEFAULT '', Vin TEXT NOT NULL DEFAULT '', CustomerName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', Plate TEXT NULL, DealerCode TEXT NOT NULL DEFAULT 'VN001', AppointmentCode TEXT NULL, Status TEXT NOT NULL DEFAULT 'PendingContact', BookedAt TEXT NULL, CompletedAt TEXT NULL)",
-            "CREATE TABLE IF NOT EXISTS NotificationQueueItems (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Channel TEXT NOT NULL DEFAULT 'ZNS', NotificationType TEXT NOT NULL DEFAULT 'T-24h', RecipientName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', RefEntityCode TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', TemplateCode TEXT NULL, PayloadText TEXT NOT NULL DEFAULT '', ScheduledAt TEXT NOT NULL DEFAULT '', SentAt TEXT NULL, RetryCount INTEGER NOT NULL DEFAULT 0, Status TEXT NOT NULL DEFAULT 'Queued', ErrorMessage TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')"
+            "CREATE TABLE IF NOT EXISTS NotificationQueueItems (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Channel TEXT NOT NULL DEFAULT 'ZNS', NotificationType TEXT NOT NULL DEFAULT 'T-24h', RecipientName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', RefEntityCode TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', TemplateCode TEXT NULL, PayloadText TEXT NOT NULL DEFAULT '', ScheduledAt TEXT NOT NULL DEFAULT '', SentAt TEXT NULL, RetryCount INTEGER NOT NULL DEFAULT 0, Status TEXT NOT NULL DEFAULT 'Queued', ErrorMessage TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS RoutingForms (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Name TEXT NOT NULL DEFAULT '', Description TEXT NULL, ChannelCode TEXT NOT NULL DEFAULT 'Portal', QuestionsJson TEXT NOT NULL DEFAULT '[]', RulesJson TEXT NOT NULL DEFAULT '[]', DefaultDealerCode TEXT NOT NULL DEFAULT 'VN001', DefaultPolicyCode TEXT NULL, SubmissionCount INTEGER NOT NULL DEFAULT 0, Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '', UpdatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS AgentAssignmentPools (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Name TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', TargetType TEXT NOT NULL DEFAULT 'AdvisorAndBay', Strategy TEXT NOT NULL DEFAULT 'WeightedRoundRobin', RespectBufferMinutes INTEGER NOT NULL DEFAULT 1, DefaultBufferMinutes INTEGER NOT NULL DEFAULT 15, MaxConcurrentLoad INTEGER NOT NULL DEFAULT 4, WeightsJson TEXT NOT NULL DEFAULT '[]', CursorIndex INTEGER NOT NULL DEFAULT 0, LastAssignedCode TEXT NULL, TotalAssignedCount INTEGER NOT NULL DEFAULT 0, Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '', UpdatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS NoShowRecoveries (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, RecoveryCode TEXT NOT NULL DEFAULT '', AppointmentId INTEGER NOT NULL DEFAULT 0, AppointmentCode TEXT NOT NULL DEFAULT '', CustomerName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', Plate TEXT NULL, DealerCode TEXT NOT NULL DEFAULT 'VN001', FreedBayCode TEXT NULL, ScheduledAt TEXT NOT NULL DEFAULT '', RescheduleToken TEXT NOT NULL DEFAULT '', RescheduleLink TEXT NOT NULL DEFAULT '', Channel TEXT NOT NULL DEFAULT 'ZNS+SMS', OfferNote TEXT NOT NULL DEFAULT '', WaitlistOfferedCount INTEGER NOT NULL DEFAULT 0, OfferedWaitlistCodes TEXT NULL, Status TEXT NOT NULL DEFAULT 'TokenIssued', ExpiresAt TEXT NOT NULL DEFAULT '', CreatedAt TEXT NOT NULL DEFAULT '', RecoveredAt TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS AutomationRules (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Code TEXT NOT NULL DEFAULT '', Name TEXT NOT NULL DEFAULT '', Description TEXT NULL, RuleType TEXT NOT NULL DEFAULT 'SlaEscalation', TriggerEvent TEXT NOT NULL DEFAULT 'SlaBreach', TargetStatus TEXT NOT NULL DEFAULT 'Requested', SlaThresholdMinutes INTEGER NOT NULL DEFAULT 30, ConditionJson TEXT NOT NULL DEFAULT '{}', ActionType TEXT NOT NULL DEFAULT 'EscalateAndNotify', EscalateToRole TEXT NOT NULL DEFAULT 'Quản đốc Xưởng', NotifyChannel TEXT NOT NULL DEFAULT 'ZNS+SMS', ActionConfigJson TEXT NOT NULL DEFAULT '{}', Priority INTEGER NOT NULL DEFAULT 1, LastRunAt TEXT NULL, ExecutionCount INTEGER NOT NULL DEFAULT 0, Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '', UpdatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS SlaEscalationLogs (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, RuleCode TEXT NOT NULL DEFAULT '', RuleName TEXT NOT NULL DEFAULT '', EntityType TEXT NOT NULL DEFAULT 'Appointment', EntityCode TEXT NOT NULL DEFAULT '', CustomerName TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT 'VN001', CurrentStatus TEXT NOT NULL DEFAULT '', OverdueMinutes INTEGER NOT NULL DEFAULT 0, SlaThresholdMinutes INTEGER NOT NULL DEFAULT 30, EscalateToRole TEXT NOT NULL DEFAULT '', ActionTaken TEXT NOT NULL DEFAULT '', Status TEXT NOT NULL DEFAULT 'Escalated', CreatedAt TEXT NOT NULL DEFAULT '', ResolvedAt TEXT NULL)"
         };
         foreach (var sql in stmts)
         {
@@ -769,7 +1022,12 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS public.\"TestDriveBookings\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"VehicleCode\" text NOT NULL DEFAULT '', \"Model\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"DriverLicenseNo\" text NULL, \"AdvisorName\" text NOT NULL DEFAULT '', \"StartAt\" timestamp NOT NULL DEFAULT now(), \"EndAt\" timestamp NOT NULL DEFAULT now(), \"StartOdoKm\" integer NULL, \"EndOdoKm\" integer NULL, \"FeedbackRating\" integer NULL, \"Status\" text NOT NULL DEFAULT 'Scheduled', \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE TABLE IF NOT EXISTS public.\"ServiceRecallCampaigns\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CampaignCode\" text NOT NULL DEFAULT '', \"Title\" text NOT NULL DEFAULT '', \"ModelScope\" text NOT NULL DEFAULT '', \"Severity\" text NOT NULL DEFAULT 'Safety', \"EstimatedMinutes\" integer NOT NULL DEFAULT 60, \"PartsKitCode\" text NULL, \"AffectedCount\" integer NOT NULL DEFAULT 0, \"BookedCount\" integer NOT NULL DEFAULT 0, \"CompletedCount\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Open', \"DueDate\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE TABLE IF NOT EXISTS public.\"RecallBookingItems\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CampaignCode\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Plate\" text NULL, \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"AppointmentCode\" text NULL, \"Status\" text NOT NULL DEFAULT 'PendingContact', \"BookedAt\" timestamp NULL, \"CompletedAt\" timestamp NULL)",
-            "CREATE TABLE IF NOT EXISTS public.\"NotificationQueueItems\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Channel\" text NOT NULL DEFAULT 'ZNS', \"NotificationType\" text NOT NULL DEFAULT 'T-24h', \"RecipientName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"RefEntityCode\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"TemplateCode\" text NULL, \"PayloadText\" text NOT NULL DEFAULT '', \"ScheduledAt\" timestamp NOT NULL DEFAULT now(), \"SentAt\" timestamp NULL, \"RetryCount\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Queued', \"ErrorMessage\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())"
+            "CREATE TABLE IF NOT EXISTS public.\"NotificationQueueItems\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Channel\" text NOT NULL DEFAULT 'ZNS', \"NotificationType\" text NOT NULL DEFAULT 'T-24h', \"RecipientName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"RefEntityCode\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"TemplateCode\" text NULL, \"PayloadText\" text NOT NULL DEFAULT '', \"ScheduledAt\" timestamp NOT NULL DEFAULT now(), \"SentAt\" timestamp NULL, \"RetryCount\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Queued', \"ErrorMessage\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"RoutingForms\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Name\" text NOT NULL DEFAULT '', \"Description\" text NULL, \"ChannelCode\" text NOT NULL DEFAULT 'Portal', \"QuestionsJson\" text NOT NULL DEFAULT '[]', \"RulesJson\" text NOT NULL DEFAULT '[]', \"DefaultDealerCode\" text NOT NULL DEFAULT 'VN001', \"DefaultPolicyCode\" text NULL, \"SubmissionCount\" integer NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"AgentAssignmentPools\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Name\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"TargetType\" text NOT NULL DEFAULT 'AdvisorAndBay', \"Strategy\" text NOT NULL DEFAULT 'WeightedRoundRobin', \"RespectBufferMinutes\" boolean NOT NULL DEFAULT true, \"DefaultBufferMinutes\" integer NOT NULL DEFAULT 15, \"MaxConcurrentLoad\" integer NOT NULL DEFAULT 4, \"WeightsJson\" text NOT NULL DEFAULT '[]', \"CursorIndex\" integer NOT NULL DEFAULT 0, \"LastAssignedCode\" text NULL, \"TotalAssignedCount\" integer NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"NoShowRecoveries\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"RecoveryCode\" text NOT NULL DEFAULT '', \"AppointmentId\" bigint NOT NULL DEFAULT 0, \"AppointmentCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Plate\" text NULL, \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"FreedBayCode\" text NULL, \"ScheduledAt\" timestamp NOT NULL DEFAULT now(), \"RescheduleToken\" text NOT NULL DEFAULT '', \"RescheduleLink\" text NOT NULL DEFAULT '', \"Channel\" text NOT NULL DEFAULT 'ZNS+SMS', \"OfferNote\" text NOT NULL DEFAULT '', \"WaitlistOfferedCount\" integer NOT NULL DEFAULT 0, \"OfferedWaitlistCodes\" text NULL, \"Status\" text NOT NULL DEFAULT 'TokenIssued', \"ExpiresAt\" timestamp NOT NULL DEFAULT now(), \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"RecoveredAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"AutomationRules\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Name\" text NOT NULL DEFAULT '', \"Description\" text NULL, \"RuleType\" text NOT NULL DEFAULT 'SlaEscalation', \"TriggerEvent\" text NOT NULL DEFAULT 'SlaBreach', \"TargetStatus\" text NOT NULL DEFAULT 'Requested', \"SlaThresholdMinutes\" integer NOT NULL DEFAULT 30, \"ConditionJson\" text NOT NULL DEFAULT '{}', \"ActionType\" text NOT NULL DEFAULT 'EscalateAndNotify', \"EscalateToRole\" text NOT NULL DEFAULT 'Quản đốc Xưởng', \"NotifyChannel\" text NOT NULL DEFAULT 'ZNS+SMS', \"ActionConfigJson\" text NOT NULL DEFAULT '{}', \"Priority\" integer NOT NULL DEFAULT 1, \"LastRunAt\" timestamp NULL, \"ExecutionCount\" integer NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"SlaEscalationLogs\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"RuleCode\" text NOT NULL DEFAULT '', \"RuleName\" text NOT NULL DEFAULT '', \"EntityType\" text NOT NULL DEFAULT 'Appointment', \"EntityCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT 'VN001', \"CurrentStatus\" text NOT NULL DEFAULT '', \"OverdueMinutes\" integer NOT NULL DEFAULT 0, \"SlaThresholdMinutes\" integer NOT NULL DEFAULT 30, \"EscalateToRole\" text NOT NULL DEFAULT '', \"ActionTaken\" text NOT NULL DEFAULT '', \"Status\" text NOT NULL DEFAULT 'Escalated', \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"ResolvedAt\" timestamp NULL)"
         };
         var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open)
