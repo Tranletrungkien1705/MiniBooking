@@ -1106,35 +1106,57 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         return new { r.Id, r.Status, r.CloseReasonCode, r.Note };
     }
 
+    private async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action)
+    {
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null)
+            return await action();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        try
+        {
+            var result = await action();
+            await tx.CommitAsync();
+            return result;
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+    }
+
     public async Task<object?> ConvertReminderAsync(long id, ConvertDto dto)
     {
-        var r = await db.CareReminders.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
-        if (r is null || r.Status == "Booked") return null;
-        var svcType = !string.IsNullOrWhiteSpace(dto.ServiceType)
-            ? dto.ServiceType
-            : r.CareType switch
-            {
-                "Maintenance" => "Bảo dưỡng định kỳ",
-                "Insurance" => "Đồng sơn bảo hiểm & Tái tục BH",
-                "WarrantyExpiry" => "Kiểm tra bảo hành điện tử",
-                _ => r.CareType
-            };
-        var book = await BookAsync(new BookDto(
-            r.CustomerName, r.Phone, r.Vin, r.Plate, svcType,
-            dto.PreferredAt, dto.DealerCode ?? r.DealerCode,
-            $"Từ nhắc CSKH #{r.Id} ({r.CareType})",
-            BayCode: dto.BayCode, ServiceCode: dto.ServiceCode, ChannelCode: "CareConvert", CareReminderId: r.Id));
+        return await ExecuteInTransactionAsync<object?>(async () =>
+        {
+            var r = await db.CareReminders.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
+            if (r is null || r.Status == "Booked") return null;
+            var svcType = !string.IsNullOrWhiteSpace(dto.ServiceType)
+                ? dto.ServiceType
+                : r.CareType switch
+                {
+                    "Maintenance" => "Bảo dưỡng định kỳ",
+                    "Insurance" => "Đồng sơn bảo hiểm & Tái tục BH",
+                    "WarrantyExpiry" => "Kiểm tra bảo hành điện tử",
+                    _ => r.CareType
+                };
+            var book = await BookAsync(new BookDto(
+                r.CustomerName, r.Phone, r.Vin, r.Plate, svcType,
+                dto.PreferredAt, dto.DealerCode ?? r.DealerCode,
+                $"Từ nhắc CSKH #{r.Id} ({r.CareType})",
+                BayCode: dto.BayCode, ServiceCode: dto.ServiceCode, ChannelCode: "CareConvert", CareReminderId: r.Id));
 
-        var json = JsonSerializer.SerializeToElement(book);
-        string code = json.GetProperty("Code").GetString()!;
+            var json = JsonSerializer.SerializeToElement(book);
+            string code = json.GetProperty("Code").GetString()!;
 
-        if (!string.IsNullOrWhiteSpace(dto.BayCode) || !string.IsNullOrWhiteSpace(dto.Engineer))
-            await ConfirmAsync(code, new ConfirmDto(dto.Engineer, dto.BayCode));
+            if (!string.IsNullOrWhiteSpace(dto.BayCode) || !string.IsNullOrWhiteSpace(dto.Engineer))
+                await ConfirmAsync(code, new ConfirmDto(dto.Engineer, dto.BayCode));
 
-        r.Status = "Booked";
-        r.BookingCode = code;
-        await db.SaveChangesAsync();
-        return new { r.Id, r.Status, bookingCode = code, dto.PreferredAt };
+            r.Status = "Booked";
+            r.BookingCode = code;
+            await db.SaveChangesAsync();
+            return new { r.Id, r.Status, bookingCode = code, dto.PreferredAt };
+        });
     }
 
     public async Task<object> GetReminderLogsAsync(long id)
@@ -1203,22 +1225,25 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
 
     public async Task<object?> PromoteWaitlistAsync(long id, PromoteWaitlistDto dto)
     {
-        var w = await db.WaitlistEntries.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
-        if (w is null || w.Status == "Converted") return null;
+        return await ExecuteInTransactionAsync<object?>(async () =>
+        {
+            var w = await db.WaitlistEntries.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
+            if (w is null || w.Status == "Converted") return null;
 
-        var booked = await BookAsync(new BookDto(
-            w.CustomerName, w.Phone, w.Vin, w.Plate, w.ServiceType,
-            dto.PreferredAt, w.DealerCode, $"Xếp lịch từ Waitlist {w.Code}. {w.Note}",
-            BayCode: dto.BayCode, AdvisorName: dto.AdvisorName, ServiceCode: w.ServiceCode, ChannelCode: "Waitlist"));
+            var booked = await BookAsync(new BookDto(
+                w.CustomerName, w.Phone, w.Vin, w.Plate, w.ServiceType,
+                dto.PreferredAt, w.DealerCode, $"Xếp lịch từ Waitlist {w.Code}. {w.Note}",
+                BayCode: dto.BayCode, AdvisorName: dto.AdvisorName, ServiceCode: w.ServiceCode, ChannelCode: "Waitlist"));
 
-        var json = JsonSerializer.SerializeToElement(booked);
-        string code = json.GetProperty("Code").GetString()!;
-        await ConfirmAsync(code, new ConfirmDto(dto.Engineer, dto.BayCode, dto.AdvisorName));
+            var json = JsonSerializer.SerializeToElement(booked);
+            string code = json.GetProperty("Code").GetString()!;
+            await ConfirmAsync(code, new ConfirmDto(dto.Engineer, dto.BayCode, dto.AdvisorName));
 
-        w.Status = "Converted";
-        w.ConvertedBookingCode = code;
-        await db.SaveChangesAsync();
-        return new { w.Id, w.Code, w.Status, bookingCode = code };
+            w.Status = "Converted";
+            w.ConvertedBookingCode = code;
+            await db.SaveChangesAsync();
+            return new { w.Id, w.Code, w.Status, bookingCode = code };
+        });
     }
 
     public async Task<bool> CancelWaitlistAsync(long id)
@@ -1536,28 +1561,31 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
 
     public async Task<object?> BookRecallSlotAsync(long itemId, BookRecallSlotDto dto)
     {
-        var item = await db.RecallBookingItems.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == itemId);
-        if (item is null || item.Status == "Completed") return null;
-        var camp = await db.ServiceRecallCampaigns.FirstOrDefaultAsync(c => c.OrgId == Org && c.CampaignCode == item.CampaignCode);
-        var bookRes = await BookAsync(new BookDto(
-            item.CustomerName, item.Phone, item.Vin, item.Plate,
-            $"Triệu hồi: {item.CampaignCode} ({camp?.Title ?? "Chiến dịch hãng"})",
-            dto.PreferredAt, dto.DealerCode ?? item.DealerCode,
-            $"Đặt lịch chiến dịch triệu hồi {item.CampaignCode}. {dto.Note}".Trim(),
-            BayCode: dto.BayCode, EstimatedMinutes: camp?.EstimatedMinutes ?? 60, EstimatedCost: 0m,
-            ServiceCode: "RECALL-SVC", ChannelCode: "CareConvert"));
+        return await ExecuteInTransactionAsync<object?>(async () =>
+        {
+            var item = await db.RecallBookingItems.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == itemId);
+            if (item is null || item.Status == "Completed") return null;
+            var camp = await db.ServiceRecallCampaigns.FirstOrDefaultAsync(c => c.OrgId == Org && c.CampaignCode == item.CampaignCode);
+            var bookRes = await BookAsync(new BookDto(
+                item.CustomerName, item.Phone, item.Vin, item.Plate,
+                $"Triệu hồi: {item.CampaignCode} ({camp?.Title ?? "Chiến dịch hãng"})",
+                dto.PreferredAt, dto.DealerCode ?? item.DealerCode,
+                $"Đặt lịch chiến dịch triệu hồi {item.CampaignCode}. {dto.Note}".Trim(),
+                BayCode: dto.BayCode, EstimatedMinutes: camp?.EstimatedMinutes ?? 60, EstimatedCost: 0m,
+                ServiceCode: "RECALL-SVC", ChannelCode: "CareConvert"));
 
-        var json = JsonSerializer.SerializeToElement(bookRes);
-        var apptCode = json.GetProperty("Code").GetString()!;
-        await ConfirmAsync(apptCode, new ConfirmDto(dto.Engineer, dto.BayCode));
+            var json = JsonSerializer.SerializeToElement(bookRes);
+            var apptCode = json.GetProperty("Code").GetString()!;
+            await ConfirmAsync(apptCode, new ConfirmDto(dto.Engineer, dto.BayCode));
 
-        item.AppointmentCode = apptCode;
-        item.Status = "Booked";
-        item.BookedAt = DateTime.Now;
-        item.DealerCode = dto.DealerCode ?? item.DealerCode;
-        if (camp != null) camp.BookedCount++;
-        await db.SaveChangesAsync();
-        return new { item.Id, item.CampaignCode, item.Vin, item.Status, appointmentCode = apptCode };
+            item.AppointmentCode = apptCode;
+            item.Status = "Booked";
+            item.BookedAt = DateTime.Now;
+            item.DealerCode = dto.DealerCode ?? item.DealerCode;
+            if (camp != null) camp.BookedCount++;
+            await db.SaveChangesAsync();
+            return new { item.Id, item.CampaignCode, item.Vin, item.Status, appointmentCode = apptCode };
+        });
     }
 
     public async Task<object?> CompleteRecallItemAsync(long itemId)

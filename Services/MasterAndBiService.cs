@@ -96,7 +96,7 @@ public interface IMasterAndBiService
 public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) : IMasterAndBiService
 {
     private Guid Org => tenant.OrgId;
-    private static int NormSize(int ps) => ps is 15 or 25 or 50 ? ps : 25;
+    private static int NormSize(int ps) => ps < 1 ? 25 : Math.Clamp(ps, 1, 100);
 
     // 1. Dealers
     public async Task<object> ListDealersAsync(string? q, int page = 1, int pageSize = 25)

@@ -22,6 +22,7 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
   const [engineers, setEngineers] = useState([]);
   const [advisors, setAdvisors] = useState([]);
   const [vehicles, setVehicles] = useState([]);
+  const [queriedVehicle, setQueriedVehicle] = useState(null);
 
   // Create form state (/appointments/new)
   const [form, setForm] = useState(() => {
@@ -59,7 +60,7 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
       api('/api/bays?pageSize=50').catch(() => ({ items: [] })),
       api('/api/engineers?pageSize=50').catch(() => ({ items: [] })),
       api('/api/v1/masters/advisors?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/v1/masters/customers?pageSize=100').catch(() => ({ items: [] }))
+      api('/api/v1/masters/customers?pageSize=50').catch(() => ({ items: [] }))
     ]);
     setDealers(d.items || []);
     setServices(s.items || []);
@@ -100,7 +101,7 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
     return services.find(s => s.serviceCode === detail.serviceCode || s.name === detail.serviceType) || null;
   }, [detail, services]);
 
-  const matchedVehicle = useMemo(() => {
+  const localMatchedVehicle = useMemo(() => {
     const vin = (detail?.vin || form.vin || '').trim().toLowerCase();
     const plate = (detail?.plate || form.plate || '').trim().toLowerCase();
     if (!vin && !plate) return null;
@@ -109,6 +110,43 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
       (plate && String(v.plate || '').toLowerCase() === plate)
     ) || null;
   }, [detail, form.vin, form.plate, vehicles]);
+
+  useEffect(() => {
+    const vin = (detail?.vin || form.vin || '').trim();
+    const plate = (detail?.plate || form.plate || '').trim();
+    const q = vin || plate;
+    if (!q || localMatchedVehicle) {
+      setQueriedVehicle(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api(`/api/v1/masters/customers?q=${encodeURIComponent(q)}&pageSize=15`);
+        if (cancelled) return;
+        const vinL = vin.toLowerCase();
+        const plateL = plate.toLowerCase();
+        const hit = (res.items || []).find(v =>
+          (vinL && String(v.vin || '').toLowerCase() === vinL) ||
+          (plateL && String(v.plate || '').toLowerCase() === plateL)
+        ) || null;
+        setQueriedVehicle(hit);
+      } catch {
+        if (!cancelled) setQueriedVehicle(null);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [detail?.vin, detail?.plate, form.vin, form.plate, localMatchedVehicle]);
+
+  const matchedVehicle = localMatchedVehicle || queriedVehicle;
+
+  const isConfirmAssignStatus = Boolean(detail && (detail.status === 'Requested' || detail.status === 'Waitlisted'));
+  const canInlineAssign = Boolean(
+    detail && ['Requested', 'Waitlisted', 'Confirmed', 'CheckedIn', 'AssignedBayAndTech'].includes(detail.status)
+  );
 
   useVinaPageExport(
     !isNew && detail ? {
@@ -193,14 +231,17 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
 
   const handleInlineAssign = async (e) => {
     e.preventDefault();
-    if (!detail) return;
+    if (!detail || !canInlineAssign) return;
     if (!assignForm.bayCode || !assignForm.engineer) {
       onToast?.(false, 'Vui lòng chọn cả Khoang dịch vụ và Kỹ thuật viên.');
       return;
     }
     setSaving(true);
     try {
-      await api(`/api/appointments/${encodeURIComponent(detail.code)}/assign`, {
+      const endpoint = isConfirmAssignStatus
+        ? `/api/appointments/${encodeURIComponent(detail.code)}/confirm`
+        : `/api/appointments/${encodeURIComponent(detail.code)}/assign`;
+      await api(endpoint, {
         method: 'POST',
         body: {
           bayCode: assignForm.bayCode,
@@ -208,7 +249,12 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
           advisorName: assignForm.advisorName || null
         }
       });
-      onToast?.(true, `Đã phân bổ khoang ${assignForm.bayCode} & KTV ${assignForm.engineer} cho ${detail.code}`);
+      onToast?.(
+        true,
+        isConfirmAssignStatus
+          ? `Đã xác nhận & phân bổ khoang ${assignForm.bayCode} / KTV ${assignForm.engineer} cho ${detail.code}`
+          : `Đã phân bổ khoang ${assignForm.bayCode} & KTV ${assignForm.engineer} cho ${detail.code}`
+      );
       await loadDetail();
       onSaved?.();
     } catch (err) {
@@ -558,37 +604,48 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
         <div className="mb-fp-grid-2">
           <form className="card" onSubmit={handleInlineAssign}>
             <h3 className="card-title" style={{ marginBottom: 12 }}>Phân bổ / Điều chuyển Khoang &amp; Kỹ thuật viên</h3>
-            <div className="form-grid">
-              <div>
-                <label>Khoang dịch vụ (Cầu nâng) *</label>
-                <select required value={assignForm.bayCode} onChange={(e) => setAssignForm({ ...assignForm, bayCode: e.target.value })}>
-                  <option value="">-- Chọn khoang sẵn sàng --</option>
-                  {bays.filter((b) => b.active && b.maintenanceStatus === 'Ready').map((b) => (
-                    <option key={b.code} value={b.code}>{b.code} — {b.name} ({b.bayType})</option>
-                  ))}
-                </select>
+            {!canInlineAssign ? (
+              <div className="muted" style={{ padding: 12, borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border)', marginBottom: 14 }}>
+                Lịch hẹn đang ở trạng thái <strong>{detail.statusText || detail.status}</strong> — không hỗ trợ phân bổ lại khoang &amp; KTV trực tiếp.
+                <div style={{ marginTop: 6 }}>
+                  Khoang hiện tại: <strong>{detail.bayCode || 'Chưa gán'}</strong> · KTV: <strong>{detail.engineer || 'Chưa phân công'}</strong> · CVDV: <strong>{detail.advisorName || 'Chưa gán'}</strong>
+                </div>
               </div>
-              <div>
-                <label>Kỹ thuật viên phụ trách *</label>
-                <select required value={assignForm.engineer} onChange={(e) => setAssignForm({ ...assignForm, engineer: e.target.value })}>
-                  <option value="">-- Chọn KTV --</option>
-                  {engineers.filter((x) => x.active).map((x) => (
-                    <option key={x.code} value={x.name}>{x.code} — {x.name} ({x.skill})</option>
-                  ))}
-                </select>
+            ) : (
+              <div className="form-grid">
+                <div>
+                  <label>Khoang dịch vụ (Cầu nâng) *</label>
+                  <select required value={assignForm.bayCode} onChange={(e) => setAssignForm({ ...assignForm, bayCode: e.target.value })}>
+                    <option value="">-- Chọn khoang sẵn sàng --</option>
+                    {bays.filter((b) => b.active && b.maintenanceStatus === 'Ready').map((b) => (
+                      <option key={b.code} value={b.code}>{b.code} — {b.name} ({b.bayType})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Kỹ thuật viên phụ trách *</label>
+                  <select required value={assignForm.engineer} onChange={(e) => setAssignForm({ ...assignForm, engineer: e.target.value })}>
+                    <option value="">-- Chọn KTV --</option>
+                    {engineers.filter((x) => x.active).map((x) => (
+                      <option key={x.code} value={x.name}>{x.code} — {x.name} ({x.skill})</option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label>Cố vấn Dịch vụ (CVDV)</label>
+                  <select value={assignForm.advisorName} onChange={(e) => setAssignForm({ ...assignForm, advisorName: e.target.value })}>
+                    <option value="">-- Giữ nguyên --</option>
+                    {advisors.map((a) => <option key={a.code} value={a.fullName}>{a.fullName} ({a.dealerCode})</option>)}
+                  </select>
+                </div>
               </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label>Cố vấn Dịch vụ (CVDV)</label>
-                <select value={assignForm.advisorName} onChange={(e) => setAssignForm({ ...assignForm, advisorName: e.target.value })}>
-                  <option value="">-- Giữ nguyên --</option>
-                  {advisors.map((a) => <option key={a.code} value={a.fullName}>{a.fullName} ({a.dealerCode})</option>)}
-                </select>
-              </div>
-            </div>
+            )}
             <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn sm info" disabled={saving}>
-                {saving ? 'Đang cập nhật...' : '✓ Xác nhận Gán Khoang & KTV'}
-              </button>
+              {canInlineAssign && (
+                <button type="submit" className="btn sm info" disabled={saving}>
+                  {saving ? 'Đang cập nhật...' : isConfirmAssignStatus ? '✓ Xác nhận & Gán Khoang + KTV' : '✓ Xác nhận Gán Khoang & KTV'}
+                </button>
+              )}
               <button type="button" className="btn sm ghost" onClick={() => navigate('/dispatch')}>
                 Mở Bảng lịch Gantt Khoang →
               </button>
