@@ -1262,6 +1262,20 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             .Where(b => b.OrgId == Org && b.Active && b.MaintenanceStatus == "Ready" && b.Code != bayCode && b.DealerCode == bay.DealerCode)
             .OrderBy(b => b.BayType == bay.BayType ? 0 : 1).ThenBy(b => b.Code).ToListAsync();
 
+        var altBayCodes = altBays.Select(b => b.Code).ToList();
+        var dayBusyAppts = altBayCodes.Count == 0
+            ? new List<Appointment>()
+            : await db.Appointments.AsNoTracking()
+                .Where(x => x.OrgId == Org && x.BayCode != null && altBayCodes.Contains(x.BayCode) && x.PreferredAt.Date == d
+                            && x.Status != ApptStatus.Cancelled && x.Status != ApptStatus.NoShow && x.Status != ApptStatus.Rescheduled)
+                .ToListAsync();
+        var busyByBay = altBays.ToDictionary(
+            b => b.Code,
+            b => dayBusyAppts.Where(x => string.Equals(x.BayCode, b.Code, StringComparison.OrdinalIgnoreCase))
+                .Select(x => (Start: x.PreferredAt, End: PlannedEnd(x)))
+                .ToList(),
+            StringComparer.OrdinalIgnoreCase);
+
         var reassigned = new List<object>();
         var unassignable = new List<object>();
         foreach (var appt in activeAppts)
@@ -1270,11 +1284,8 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             string? targetBay = null;
             foreach (var cand in altBays)
             {
-                var busy = await db.Appointments.AsNoTracking()
-                    .Where(x => x.OrgId == Org && x.BayCode == cand.Code && x.PreferredAt.Date == d
-                                && x.Status != ApptStatus.Cancelled && x.Status != ApptStatus.NoShow && x.Status != ApptStatus.Rescheduled)
-                    .ToListAsync();
-                if (busy.Count(x => IntervalsOverlap(appt.PreferredAt, end, x.PreferredAt, PlannedEnd(x))) < Math.Max(1, cand.CapacityPerSlot))
+                var busy = busyByBay[cand.Code];
+                if (busy.Count(x => IntervalsOverlap(appt.PreferredAt, end, x.Start, x.End)) < Math.Max(1, cand.CapacityPerSlot))
                 {
                     targetBay = cand.Code;
                     break;
@@ -1284,6 +1295,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             {
                 var oldBay = appt.BayCode;
                 appt.BayCode = targetBay;
+                busyByBay[targetBay].Add((appt.PreferredAt, end));
                 AddAudit(appt.Code, "BayBreakdownReassign", appt.Status.ToString(), appt.Status.ToString(), "Điều phối Khẩn cấp", dto.Reason ?? "Sự cố cầu nâng", $"{oldBay} -> {targetBay}");
                 reassigned.Add(new { appt.Code, oldBay, newBay = targetBay });
             }
@@ -1627,7 +1639,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             .Take(20).ToListAsync();
         foreach (var c in dueCare)
         {
-            var refKey = c.RuleCode ?? $"CARE-{c.Id}";
+            var refKey = $"CARE-{c.Id}";
             if (existingRefs.Contains($"{refKey}|CareReminder")) continue;
             db.NotificationQueueItems.Add(new NotificationQueueItem
             {

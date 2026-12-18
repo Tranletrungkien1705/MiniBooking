@@ -62,7 +62,7 @@ export default function BiReportsPage({ onToast, refreshKey }) {
           title: 'Báo cáo BI · Doanh thu & Tiền cọc Dịch vụ',
           slug: `minibooking-bi-doanh-thu-${from}-${to}`,
           cols: ['Ngày', 'Số lượt', 'Doanh thu (VND)'],
-          rows: (report?.dailyTrend || []).map((d) => [d.date, d.count ?? 0, d.total ?? 0])
+          rows: (report?.dailyTrend || []).map((d) => [d.date, d.total ?? 0, d.revenue ?? 0])
         };
       case 'R05':
         return {
@@ -212,7 +212,7 @@ export default function BiReportsPage({ onToast, refreshKey }) {
             <div className="kpi"><div className="kpi-label">Đã hoàn trả (Refunded)</div><div className="kpi-val">{fmtMoney(dep.refundedAmount)}</div></div>
             <div className="kpi"><div className="kpi-label">Khấu trừ No-Show (Forfeited)</div><div className="kpi-val" style={{ color: 'var(--warn)' }}>{fmtMoney(dep.forfeitedAmount)}</div></div>
           </div>
-          <SvgBarChart data={report.dailyTrend || []} xKey="date" yKey="total" color="#0284c7" />
+          <SvgBarChart data={report.dailyTrend || []} xKey="date" yKey="revenue" color="#0284c7" />
         </div>
       )}
 
