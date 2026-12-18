@@ -85,7 +85,7 @@ public class BookingServiceTests
             Assert.Equal("Done", done.GetProperty("status").GetString());
 
             // Auto-generated Maintenance + CSAT72h CareReminders
-            var reminders = await db.CareReminders.Where(r => r.SourceBookingCode == code).ToListAsync();
+            var reminders = await db.CareReminders.AsNoTracking().Where(r => r.SourceBookingCode == code).ToListAsync();
             Assert.Equal(2, reminders.Count);
             Assert.Contains(reminders, r => r.CareType == "Maintenance");
             Assert.Contains(reminders, r => r.CareType == "CSAT72h");
