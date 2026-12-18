@@ -148,6 +148,29 @@ public sealed record UpsertAutomationRuleDto(
     int Priority = 1,
     bool Active = true);
 
+public sealed record EscalationStepDto(
+    int Level,
+    int AfterMinutes,
+    string EscalateToRole,
+    string NotifyChannel = "ZNS+SMS",
+    string ActionType = "EscalateAndNotify",
+    string? Note = null);
+
+public sealed record CreateSlaPolicyEscalationDto(
+    int? Level = null,
+    int? AfterMinutes = null,
+    string? EscalateToRole = null,
+    string? NotifyChannel = null,
+    string? ActionType = null,
+    string? EntityCode = null,
+    string? CustomerName = null,
+    string? Phone = null,
+    string? DealerCode = null,
+    int? OverdueMinutes = null,
+    string? Note = null,
+    bool TriggerScan = false,
+    List<EscalationStepDto>? EscalationLevels = null);
+
 public interface IRoundRobinAndRoutingService
 {
     Task<object> ListRoutingFormsAsync(string? q, bool? activeOnly);
@@ -172,6 +195,8 @@ public interface IRoundRobinAndRoutingService
     Task<object> ListSlaEscalationsAsync(string? status, int page = 1, int pageSize = 25);
     Task<object?> AcknowledgeSlaEscalationAsync(long id, string actor);
     Task<object> ScanAndEscalateSlaBreachesAsync(CancellationToken ct = default);
+    Task<object?> GetSlaPolicyEscalationsAsync(long policyId, CancellationToken ct = default);
+    Task<object?> CreateOrTriggerSlaPolicyEscalationAsync(long policyId, CreateSlaPolicyEscalationDto? dto, string actor, CancellationToken ct = default);
 }
 
 public sealed class RoundRobinAndRoutingService(
@@ -1253,6 +1278,222 @@ public sealed class RoundRobinAndRoutingService(
         };
     }
 
+    public async Task<object?> GetSlaPolicyEscalationsAsync(long policyId, CancellationToken ct = default)
+    {
+        var rule = await db.AutomationRules.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.OrgId == Org && r.Id == policyId, ct);
+        if (rule is null) return null;
+
+        var levels = ParseEscalationLevels(rule);
+        var escalations = await db.SlaEscalationLogs.AsNoTracking()
+            .Where(x => x.OrgId == Org && x.RuleCode == rule.Code)
+            .OrderBy(x => x.Status == "Escalated" ? 0 : 1)
+            .ThenByDescending(x => x.CreatedAt)
+            .ToListAsync(ct);
+
+        return new
+        {
+            policy = rule,
+            escalationLevels = levels,
+            escalations,
+            summary = new
+            {
+                total = escalations.Count,
+                escalated = escalations.Count(x => x.Status == "Escalated"),
+                acknowledged = escalations.Count(x => x.Status == "Acknowledged"),
+                resolved = escalations.Count(x => x.Status == "Resolved")
+            }
+        };
+    }
+
+    public async Task<object?> CreateOrTriggerSlaPolicyEscalationAsync(long policyId, CreateSlaPolicyEscalationDto? dto, string actor, CancellationToken ct = default)
+    {
+        var rule = await db.AutomationRules
+            .FirstOrDefaultAsync(r => r.OrgId == Org && r.Id == policyId, ct);
+        if (rule is null) return null;
+
+        var levels = ParseEscalationLevels(rule);
+        var configDict = ParseActionConfigDict(rule.ActionConfigJson);
+        var levelsUpdated = false;
+
+        if (dto?.EscalationLevels is { Count: > 0 })
+        {
+            levels = dto.EscalationLevels
+                .OrderBy(l => l.Level)
+                .Select((l, i) => l with { Level = l.Level > 0 ? l.Level : i + 1, AfterMinutes = Math.Clamp(l.AfterMinutes, 1, 10080) })
+                .ToList();
+            levelsUpdated = true;
+        }
+        else if (dto is not null && (dto.AfterMinutes.HasValue || !string.IsNullOrWhiteSpace(dto.EscalateToRole)))
+        {
+            var lvl = dto.Level ?? (levels.Count + 1);
+            var step = new EscalationStepDto(
+                Level: lvl,
+                AfterMinutes: Math.Clamp(dto.AfterMinutes ?? rule.SlaThresholdMinutes * lvl, 1, 10080),
+                EscalateToRole: string.IsNullOrWhiteSpace(dto.EscalateToRole) ? rule.EscalateToRole : dto.EscalateToRole.Trim(),
+                NotifyChannel: string.IsNullOrWhiteSpace(dto.NotifyChannel) ? rule.NotifyChannel : dto.NotifyChannel.Trim(),
+                ActionType: string.IsNullOrWhiteSpace(dto.ActionType) ? rule.ActionType : dto.ActionType.Trim(),
+                Note: dto.Note?.Trim());
+
+            var existingIdx = levels.FindIndex(x => x.Level == lvl);
+            if (existingIdx >= 0) levels[existingIdx] = step;
+            else levels.Add(step);
+            levels = levels.OrderBy(x => x.Level).ToList();
+            levelsUpdated = true;
+        }
+
+        if (levelsUpdated)
+        {
+            configDict["escalationLevels"] = levels;
+            rule.ActionConfigJson = JsonSerializer.Serialize(configDict, JsonOpts);
+            rule.UpdatedAt = DateTime.Now;
+        }
+
+        var created = new List<SlaEscalationLog>();
+        var now = DateTime.Now;
+
+        if (!string.IsNullOrWhiteSpace(dto?.EntityCode))
+        {
+            var code = dto.EntityCode.Trim().ToUpperInvariant();
+            var appt = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(a => a.OrgId == Org && a.Code == code, ct);
+            var targetRole = string.IsNullOrWhiteSpace(dto.EscalateToRole) ? rule.EscalateToRole : dto.EscalateToRole.Trim();
+            var overdue = dto.OverdueMinutes ?? Math.Max(rule.SlaThresholdMinutes, appt is not null ? (int)Math.Max(1, (now - appt.PreferredAt).TotalMinutes) : rule.SlaThresholdMinutes);
+            var log = new SlaEscalationLog
+            {
+                OrgId = Org,
+                RuleCode = rule.Code,
+                RuleName = rule.Name,
+                EntityType = "Appointment",
+                EntityCode = code,
+                CustomerName = dto.CustomerName ?? appt?.CustomerName ?? "Khách hàng SLA",
+                Phone = dto.Phone ?? appt?.Phone ?? "",
+                DealerCode = dto.DealerCode ?? appt?.DealerCode ?? "VN001",
+                CurrentStatus = appt?.Status.ToString() ?? rule.TargetStatus,
+                OverdueMinutes = overdue,
+                SlaThresholdMinutes = rule.SlaThresholdMinutes,
+                EscalateToRole = targetRole,
+                ActionTaken = string.IsNullOrWhiteSpace(dto.Note) ? $"Leo thang thủ công tới {targetRole} qua {dto.NotifyChannel ?? rule.NotifyChannel}" : dto.Note.Trim(),
+                Status = "Escalated",
+                CreatedAt = now
+            };
+            db.SlaEscalationLogs.Add(log);
+            created.Add(log);
+            rule.ExecutionCount += 1;
+            rule.LastRunAt = now;
+
+            db.BookingAuditLogs.Add(new BookingAuditLog
+            {
+                OrgId = Org,
+                EntityType = "SlaPolicy",
+                EntityCode = rule.Code,
+                Action = "ManualPolicyEscalation",
+                ToStatus = "Escalated",
+                Actor = actor,
+                Reason = rule.Code,
+                Detail = $"Leo thang {code} theo chính sách {rule.Code} tới {targetRole}",
+                CreatedAt = now
+            });
+        }
+        else if (dto?.TriggerScan == true || !levelsUpdated)
+        {
+            var openCodes = (await db.SlaEscalationLogs.AsNoTracking()
+                .Where(x => x.OrgId == Org && x.RuleCode == rule.Code && x.Status == "Escalated")
+                .Select(x => x.EntityCode)
+                .ToListAsync(ct))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var matches = await EvaluateRuleMatchesAsync(rule, now, ct);
+            if (matches.Count > 0)
+            {
+                rule.LastRunAt = now;
+                rule.ExecutionCount += matches.Count;
+            }
+            foreach (var m in matches)
+            {
+                if (openCodes.Contains(m.EntityCode)) continue;
+                var log = new SlaEscalationLog
+                {
+                    OrgId = Org,
+                    RuleCode = rule.Code,
+                    RuleName = rule.Name,
+                    EntityType = m.EntityType,
+                    EntityCode = m.EntityCode,
+                    CustomerName = m.CustomerName,
+                    Phone = m.Phone,
+                    DealerCode = m.DealerCode,
+                    CurrentStatus = m.CurrentStatus,
+                    OverdueMinutes = m.OverdueMinutes,
+                    SlaThresholdMinutes = rule.SlaThresholdMinutes,
+                    EscalateToRole = rule.EscalateToRole,
+                    ActionTaken = m.RecommendedAction,
+                    Status = "Escalated",
+                    CreatedAt = now
+                };
+                db.SlaEscalationLogs.Add(log);
+                created.Add(log);
+                openCodes.Add(m.EntityCode);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        var detail = await GetSlaPolicyEscalationsAsync(policyId, ct);
+        return new
+        {
+            ok = true,
+            policyId = rule.Id,
+            policyCode = rule.Code,
+            levelsUpdated,
+            createdCount = created.Count,
+            escalationLevels = levels,
+            created,
+            detail
+        };
+    }
+
+    private static Dictionary<string, object> ParseActionConfigDict(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, object>>(json, JsonOpts)
+                ?? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ParseActionConfigDict invalid JSON: {0}", ex.Message);
+            return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static List<EscalationStepDto> ParseEscalationLevels(AutomationRule rule)
+    {
+        if (!string.IsNullOrWhiteSpace(rule.ActionConfigJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(rule.ActionConfigJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("escalationLevels", out var arr) &&
+                    arr.ValueKind == JsonValueKind.Array)
+                {
+                    var parsed = JsonSerializer.Deserialize<List<EscalationStepDto>>(arr.GetRawText(), JsonOpts);
+                    if (parsed is { Count: > 0 }) return parsed.OrderBy(x => x.Level).ToList();
+                }
+            }
+            catch (JsonException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("ParseEscalationLevels invalid JSON for {0}: {1}", rule.Code, ex.Message);
+            }
+        }
+
+        return
+        [
+            new EscalationStepDto(1, rule.SlaThresholdMinutes, rule.EscalateToRole, rule.NotifyChannel, rule.ActionType, "Cảnh báo SLA cấp 1"),
+            new EscalationStepDto(2, rule.SlaThresholdMinutes * 2, "Giám đốc Dịch vụ", "Call+SMS", "EscalateAndNotify", "Leo thang cấp 2 khi chưa phản hồi")
+        ];
+    }
+
     private sealed record DryRunMatchDto(
         string EntityType,
         string EntityCode,
@@ -1327,6 +1568,10 @@ public sealed class RoundRobinAndRoutingService(
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try { return JsonSerializer.Deserialize<List<T>>(json, JsonOpts) ?? []; }
-        catch { return []; }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("DeserializeList invalid JSON: {0}", ex.Message);
+            return [];
+        }
     }
 }

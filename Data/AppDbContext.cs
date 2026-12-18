@@ -32,6 +32,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
     public DbSet<NoShowRecovery> NoShowRecoveries => Set<NoShowRecovery>();
     public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
     public DbSet<SlaEscalationLog> SlaEscalationLogs => Set<SlaEscalationLog>();
+    public DbSet<MergeAuditRecord> MergeAuditRecords => Set<MergeAuditRecord>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -60,5 +61,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
         b.Entity<NoShowRecovery>().HasIndex(x => x.RescheduleToken).IsUnique();
         b.Entity<AutomationRule>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
         b.Entity<SlaEscalationLog>().HasIndex(x => new { x.OrgId, x.EntityCode, x.RuleCode });
+        b.Entity<MergeAuditRecord>().HasIndex(x => new { x.OrgId, x.SurvivorId, x.MergedAtUtc });
     }
 }

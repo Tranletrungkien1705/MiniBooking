@@ -38,6 +38,8 @@ builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IMasterAndBiService, MasterAndBiService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<IRoundRobinAndRoutingService, RoundRobinAndRoutingService>();
+builder.Services.AddScoped<IDeduplicateService, DeduplicateService>();
+builder.Services.AddScoped<DeduplicateService>();
 builder.Services.AddSingleton<NoShowWaitlistStore>();
 builder.Services.AddHostedService<SlaBreachEscalationWorker>();
 builder.Services.AddHttpClient();

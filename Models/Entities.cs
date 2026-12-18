@@ -166,6 +166,9 @@ public sealed class CustomerVehicle
     public int NoShowCount { get; set; }
     public int CancelCount { get; set; }
     public bool Active { get; set; } = true;
+    public long? MergedIntoId { get; set; }
+    public string? EnrichedMetadataJson { get; set; }
+    public DateTime? EnrichedAtUtc { get; set; }
 }
 
 /// <summary>Ca trực Kỹ thuật viên.</summary>
@@ -603,4 +606,17 @@ public sealed class SlaEscalationLog
     public string Status { get; set; } = "Escalated"; // Escalated | Acknowledged | Resolved
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? ResolvedAt { get; set; }
+}
+
+/// <summary>Nhật ký kiểm toán gộp hồ sơ khách hàng trùng lặp (CRM Deduplication Audit).</summary>
+public sealed class MergeAuditRecord
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public long SurvivorId { get; set; }
+    public string MergedIdsJson { get; set; } = "[]";
+    public string FieldOverridesJson { get; set; } = "{}";
+    public string RelinkedCountsJson { get; set; } = "{}";
+    public string MergedBy { get; set; } = "";
+    public DateTime MergedAtUtc { get; set; } = DateTime.UtcNow;
 }

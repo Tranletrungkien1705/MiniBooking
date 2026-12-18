@@ -205,7 +205,7 @@ public class BookingServiceTests
             await Seeder.SeedAsync(db);
             Assert.Equal(8, await db.ServiceBays.CountAsync());
             Assert.Equal(8, await db.Engineers.CountAsync());
-            Assert.Equal(24, await db.Appointments.CountAsync());
+            Assert.Equal(27, await db.Appointments.CountAsync());
             Assert.Equal(12, await db.CareReminders.CountAsync());
             Assert.True(await db.Dealers.CountAsync() >= 3);
             Assert.True(await db.ServiceCatalogs.CountAsync() >= 10);

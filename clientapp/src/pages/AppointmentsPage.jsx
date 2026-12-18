@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, downloadExport, exportTable, fmtDT, fmtMoney } from '../api';
 import SlaAutomationDrawer from '../components/SlaAutomationDrawer';
+import DuplicateMergeModal, { DuplicateScannerBanner } from '../components/DuplicateMergeModal';
 import { Icon, PaginationBar, StatusBadge } from '../components/UiKit';
 import { useVinaPageExport, VinaSavedViewsBar } from '../vinacore-ui';
 
@@ -15,6 +16,8 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
   const [loading, setLoading] = useState(true);
   const [applyTick, setApplyTick] = useState(0);
   const [slaOpen, setSlaOpen] = useState(false);
+  const [dupOpen, setDupOpen] = useState(false);
+  const [dupRefreshTick, setDupRefreshTick] = useState(0);
 
   const load = async () => {
     setLoading(true);
@@ -130,6 +133,9 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
           <div className="muted">Booked → Confirmed (SMS/ZNS) → CheckedIn (RO) → AssignedBayAndTech → InService → QC → ReadyForPickup → Completed / NoShow / Cancelled</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn sm ghost" onClick={() => setDupOpen(true)}>
+            <Icon name="users" size={14} /> Quét &amp; Gộp trùng KH
+          </button>
           <button type="button" className="btn sm ghost" onClick={() => setSlaOpen(true)}>
             <Icon name="bell" size={14} /> Quy tắc SLA &amp; Tự động hóa
           </button>
@@ -138,6 +144,12 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
           </button>
         </div>
       </div>
+
+      <DuplicateScannerBanner
+        refreshKey={refreshKey + dupRefreshTick}
+        onOpenScanner={() => setDupOpen(true)}
+        onToast={onToast}
+      />
 
       <div style={{ marginBottom: 10 }}>
         <VinaSavedViewsBar
@@ -305,6 +317,16 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
         onClose={() => setSlaOpen(false)}
         onToast={onToast}
         onOpenDetail={onOpenDetail}
+      />
+
+      <DuplicateMergeModal
+        open={dupOpen}
+        onClose={() => setDupOpen(false)}
+        onToast={onToast}
+        onMergedSuccess={() => {
+          setDupRefreshTick((t) => t + 1);
+          load();
+        }}
       />
     </div>
   );

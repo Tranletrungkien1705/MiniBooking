@@ -141,6 +141,78 @@ public static class CrmAutomationEndpoints
             return res is null ? Results.NotFound(new { id, error = "Không tìm thấy cảnh báo SLA." }) : Results.Ok(res);
         });
 
+        // ---- 5. SLA Policies Escalations & Escalation Rules ----
+        var slaPolicies = app.MapGroup("/api/v1/sla-policies")
+            .WithTags("SLA & Booking Automation Rules")
+            .RequireAuthorization();
+
+        slaPolicies.MapGet("/{id:long}/escalations", async (long id, IRoundRobinAndRoutingService svc, CancellationToken ct) =>
+        {
+            var res = await svc.GetSlaPolicyEscalationsAsync(id, ct);
+            return res is null ? Results.NotFound(new { id, error = "Không tìm thấy chính sách SLA." }) : Results.Ok(res);
+        });
+
+        slaPolicies.MapPost("/{id:long}/escalations", async (long id, CreateSlaPolicyEscalationDto? dto, HttpContext http, IRoundRobinAndRoutingService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                var res = await svc.CreateOrTriggerSlaPolicyEscalationAsync(id, dto, ResolveActorName(http), ct);
+                return res is null ? Results.NotFound(new { id, error = "Không tìm thấy chính sách SLA." }) : Results.Ok(res);
+            }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        var escalationRules = app.MapGroup("/api/v1/escalation-rules")
+            .WithTags("SLA & Booking Automation Rules")
+            .RequireAuthorization();
+
+        escalationRules.MapGet("/", async (string? ruleType, IRoundRobinAndRoutingService svc) =>
+            Results.Ok(await svc.ListAutomationRulesAsync(ruleType)));
+
+        escalationRules.MapPost("/", async (UpsertAutomationRuleDto dto, IRoundRobinAndRoutingService svc) =>
+        {
+            try { return Results.Ok(await svc.UpsertAutomationRuleAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        escalationRules.MapPut("/{id:long}", async (long id, UpsertAutomationRuleDto dto, IRoundRobinAndRoutingService svc) =>
+        {
+            try { return Results.Ok(await svc.UpsertAutomationRuleAsync(dto, id)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        escalationRules.MapDelete("/{id:long}", async (long id, IRoundRobinAndRoutingService svc) =>
+            await svc.DeleteAutomationRuleAsync(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        escalationRules.MapPost("/{id:long}/dry-run", async (long id, IRoundRobinAndRoutingService svc) =>
+        {
+            var res = await svc.DryRunAutomationRuleAsync(id);
+            return res is null ? Results.NotFound(new { id, error = "Không tìm thấy quy tắc leo thang SLA." }) : Results.Ok(res);
+        });
+
+        // ---- 6. Customer Duplicate Detection, Merge & Enrichment ----
+        var customers = app.MapGroup("/api/v1/customers")
+            .WithTags("Customer Deduplicate & Enrichment")
+            .RequireAuthorization();
+
+        customers.MapGet("/duplicates", async (IDeduplicateService svc, CancellationToken ct) =>
+            Results.Ok(await svc.DetectDuplicates(ct)));
+
+        customers.MapPost("/merge", async (MergeCustomersDto dto, HttpContext http, IDeduplicateService svc, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await svc.MergeDuplicate(dto, ResolveActorName(http), ct)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        customers.MapPost("/{id:long}/enrich", async (long id, EnrichCustomerDto? dto, HttpContext http, IDeduplicateService svc, CancellationToken ct) =>
+        {
+            var res = await svc.EnrichCustomer(id, dto, ResolveActorName(http), ct);
+            return res is null ? Results.NotFound(new { id, error = "Không tìm thấy hồ sơ khách hàng." }) : Results.Ok(res);
+        });
+
+        customers.MapGet("/merge-audits", async (int? page, int? pageSize, IDeduplicateService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListMergeAudits(page ?? 1, pageSize ?? 20, ct)));
+
         return app;
     }
 
