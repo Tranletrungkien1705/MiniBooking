@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, exportTable, fmtDate, fmtMoney } from '../api';
 import { Icon, Modal, PaginationBar } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
@@ -415,10 +415,15 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
   const [formState, setFormState] = useState({});
   const [isEdit, setIsEdit] = useState(false);
 
-  const load = async () => {
+  const prevMasterKeyRef = useRef(masterKey);
+
+  const load = async (overrides = {}) => {
+    const effPage = overrides.page !== undefined ? overrides.page : page;
+    const effPageSize = overrides.pageSize !== undefined ? overrides.pageSize : pageSize;
+    const effQ = overrides.q !== undefined ? overrides.q : q;
     setLoading(true);
     try {
-      const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(q ? { q } : {}) });
+      const qs = new URLSearchParams({ page: String(effPage), pageSize: String(effPageSize), ...(effQ ? { q: effQ } : {}) });
       const res = await api(`${cfg.apiList}?${qs}`);
       setData(res);
     } catch (e) {
@@ -429,11 +434,14 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
   };
 
   useEffect(() => {
-    setPage(1);
-    setQ('');
-  }, [masterKey]);
-
-  useEffect(() => {
+    if (prevMasterKeyRef.current !== masterKey) {
+      prevMasterKeyRef.current = masterKey;
+      setPage(1);
+      setQ('');
+      setModalRow(null);
+      load({ page: 1, q: '' });
+      return;
+    }
     load();
   }, [masterKey, page, pageSize, refreshKey]);
 
@@ -524,11 +532,11 @@ export default function MastersPage({ masterKey, onToast, refreshKey }) {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load(); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load({ page: 1 }); } }}
               placeholder="Nhập mã, tên hoặc từ khóa rồi nhấn Enter..."
             />
           </div>
-          <button type="button" className="btn sm" onClick={() => { setPage(1); load(); }}>Tìm kiếm</button>
+          <button type="button" className="btn sm" onClick={() => { setPage(1); load({ page: 1 }); }}>Tìm kiếm</button>
         </div>
 
         <div className="table-wrap">

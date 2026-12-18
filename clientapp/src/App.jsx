@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchSession, logoutSso, setAuthRequiredHandler } from './api';
 import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from './components/BookingModals';
@@ -103,11 +103,11 @@ function AppInner() {
   const [actionCtx, setActionCtx] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const pushToast = (ok, text) => {
+  const pushToast = useCallback((ok, text) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev.slice(-3), { id, ok, text }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 5000);
-  };
+  }, []);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -399,18 +399,18 @@ function AppInner() {
             <Route path="/care" element={<CareRemindersPage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/notifications" element={<NotificationsQueuePage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/portal" element={<PortalPage onToast={pushToast} />} />
-            <Route path="/masters/bays" element={<MastersPage masterKey="bays" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/engineers" element={<MastersPage masterKey="engineers" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/shifts" element={<MastersPage masterKey="shifts" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/services" element={<MastersPage masterKey="services" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/dealers" element={<MastersPage masterKey="dealers" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/care-templates" element={<MastersPage masterKey="care-templates" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/advisors" element={<MastersPage masterKey="advisors" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/customers" element={<MastersPage masterKey="customers" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/vehicles" element={<MastersPage masterKey="vehicles" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/blocks" element={<MastersPage masterKey="blocks" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/reasons" element={<MastersPage masterKey="reasons" onToast={pushToast} refreshKey={refreshKey} />} />
-            <Route path="/masters/channels" element={<MastersPage masterKey="channels" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/bays" element={<MastersPage key="bays" masterKey="bays" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/engineers" element={<MastersPage key="engineers" masterKey="engineers" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/shifts" element={<MastersPage key="shifts" masterKey="shifts" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/services" element={<MastersPage key="services" masterKey="services" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/dealers" element={<MastersPage key="dealers" masterKey="dealers" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/care-templates" element={<MastersPage key="care-templates" masterKey="care-templates" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/advisors" element={<MastersPage key="advisors" masterKey="advisors" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/customers" element={<MastersPage key="customers" masterKey="customers" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/vehicles" element={<MastersPage key="vehicles" masterKey="vehicles" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/blocks" element={<MastersPage key="blocks" masterKey="blocks" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/reasons" element={<MastersPage key="reasons" masterKey="reasons" onToast={pushToast} refreshKey={refreshKey} />} />
+            <Route path="/masters/channels" element={<MastersPage key="channels" masterKey="channels" onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="/reports" element={<BiReportsPage onToast={pushToast} refreshKey={refreshKey} />} />
             <Route path="*" element={<DashboardPage onOpenNew={(p = {}) => setNewBookingPrefill(p)} onOpenDetail={setDetailCode} onOpenAction={(appt, action) => setActionCtx({ appt, action })} onToast={pushToast} refreshKey={refreshKey} />} />
           </Routes>
