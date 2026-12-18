@@ -59,7 +59,7 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
       api('/api/bays?pageSize=50').catch(() => ({ items: [] })),
       api('/api/engineers?pageSize=50').catch(() => ({ items: [] })),
       api('/api/v1/masters/advisors?pageSize=50').catch(() => ({ items: [] })),
-      api('/api/v1/masters/vehicles?pageSize=100').catch(() => ({ items: [] }))
+      api('/api/v1/masters/customers?pageSize=100').catch(() => ({ items: [] }))
     ]);
     setDealers(d.items || []);
     setServices(s.items || []);
@@ -288,9 +288,9 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
                 </select>
               </div>
             </div>
-            {matchedVehicle?.openRecallCount > 0 && (
+            {(matchedVehicle?.openRecallCount > 0 || matchedVehicle?.activeRecallCode) && (
               <div className="flash err" style={{ marginTop: 12 }}>
-                <span>⚠ Cảnh báo Triệu hồi (Recall): Xe {matchedVehicle.plate || matchedVehicle.vin} có {matchedVehicle.openRecallCount} chiến dịch triệu hồi đang mở!</span>
+                <span>⚠ Cảnh báo Triệu hồi (Recall): Xe {matchedVehicle.plate || matchedVehicle.vin} có {matchedVehicle.openRecallCount > 0 ? `${matchedVehicle.openRecallCount} chiến dịch triệu hồi đang mở` : `chiến dịch triệu hồi ${matchedVehicle.activeRecallCode} đang mở`}!</span>
               </div>
             )}
             <div style={{ marginTop: 12 }}>
@@ -623,11 +623,15 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
             {matchedVehicle ? (
               <div className="mb-kv-grid">
                 <div><div className="muted">Số khung VIN</div><strong className="mono">{matchedVehicle.vin || detail.vin}</strong></div>
-                <div><div className="muted">Dòng xe / Đời xe</div><strong>{matchedVehicle.model || 'Hyundai'} ({matchedVehicle.year || '—'})</strong></div>
+                <div><div className="muted">Dòng xe / Đời xe</div><strong>{matchedVehicle.model || 'Hyundai'} ({matchedVehicle.modelYear || matchedVehicle.year || '—'})</strong></div>
                 <div>
                   <div className="muted">Tình trạng Triệu hồi</div>
-                  <span className={`badge ${matchedVehicle.openRecallCount > 0 ? 'danger' : 'success'}`}>
-                    {matchedVehicle.openRecallCount > 0 ? `Có ${matchedVehicle.openRecallCount} triệu hồi cần xử lý` : 'Không có triệu hồi đang mở'}
+                  <span className={`badge ${(matchedVehicle.openRecallCount > 0 || matchedVehicle.activeRecallCode) ? 'danger' : 'success'}`}>
+                    {matchedVehicle.openRecallCount > 0
+                      ? `Có ${matchedVehicle.openRecallCount} triệu hồi cần xử lý`
+                      : matchedVehicle.activeRecallCode
+                        ? `Có triệu hồi ${matchedVehicle.activeRecallCode} cần xử lý`
+                        : 'Không có triệu hồi đang mở'}
                   </span>
                 </div>
                 <div>
