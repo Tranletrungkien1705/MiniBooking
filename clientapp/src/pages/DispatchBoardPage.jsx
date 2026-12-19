@@ -25,9 +25,11 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
       const qs = new URLSearchParams({ date, ...(dealer ? { dealer } : {}) });
       const res = await api(`/api/v1/dispatch/board?${qs}`);
       setBoard(res);
-      if (!bdForm.bayCode && res?.bays?.length > 0) {
-        setBdForm((p) => ({ ...p, bayCode: res.bays[0].code }));
-      }
+      setBdForm((p) => (
+        res?.bays?.some((b) => b.code === p.bayCode)
+          ? p
+          : { ...p, bayCode: res?.bays?.[0]?.code || '' }
+      ));
     } catch (e) {
       if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
     } finally {

@@ -449,22 +449,22 @@ app.MapPut("/api/v1/masters/customers/{code}", async (string code, UpsertCustome
 app.MapDelete("/api/v1/masters/customers/{code}", async (string code, IMasterAndBiService svc) =>
     await svc.DeleteCustomerVehicleAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
-app.MapGet("/api/v1/masters/shifts", async (string? date, string? dealer, int? page, int? pageSize, IMasterAndBiService svc) =>
-    Results.Ok(await svc.ListShiftsAsync(date, dealer, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapGet("/api/v1/masters/shifts", async (string? date, string? dealer, string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListShiftsAsync(date, dealer, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 app.MapPost("/api/v1/masters/shifts", async (UpsertShiftDto dto, IMasterAndBiService svc) =>
     Results.Ok(await svc.UpsertShiftAsync(dto))).RequireAuthorization();
 app.MapDelete("/api/v1/masters/shifts/{id:long}", async (long id, IMasterAndBiService svc) =>
     await svc.DeleteShiftAsync(id) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
-app.MapGet("/api/v1/masters/blocks", async (string? dealer, int? page, int? pageSize, IMasterAndBiService svc) =>
-    Results.Ok(await svc.ListBlocksAsync(dealer, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapGet("/api/v1/masters/blocks", async (string? dealer, string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListBlocksAsync(dealer, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 app.MapPost("/api/v1/masters/blocks", async (UpsertBlockDto dto, IMasterAndBiService svc) =>
     Results.Ok(await svc.UpsertBlockAsync(dto))).RequireAuthorization();
 app.MapDelete("/api/v1/masters/blocks/{code}", async (string code, IMasterAndBiService svc) =>
     await svc.DeleteBlockAsync(code) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
-app.MapGet("/api/v1/masters/reason-codes", async (string? category, int? page, int? pageSize, IMasterAndBiService svc) =>
-    Results.Ok(await svc.ListReasonCodesAsync(category, page ?? 1, pageSize ?? 25))).RequireAuthorization();
+app.MapGet("/api/v1/masters/reason-codes", async (string? category, string? q, int? page, int? pageSize, IMasterAndBiService svc) =>
+    Results.Ok(await svc.ListReasonCodesAsync(category, q, page ?? 1, pageSize ?? 25))).RequireAuthorization();
 app.MapPost("/api/v1/masters/reason-codes", async (UpsertReasonCodeDto dto, IMasterAndBiService svc) =>
     Results.Ok(await svc.UpsertReasonCodeAsync(dto))).RequireAuthorization();
 app.MapDelete("/api/v1/masters/reason-codes/{code}", async (string code, IMasterAndBiService svc) =>

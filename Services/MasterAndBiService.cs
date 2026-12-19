@@ -74,15 +74,15 @@ public interface IMasterAndBiService
     Task<object> UpsertCustomerVehicleAsync(UpsertCustomerVehicleDto dto);
     Task<bool> DeleteCustomerVehicleAsync(string customerCode);
 
-    Task<object> ListShiftsAsync(string? date, string? dealer, int page = 1, int pageSize = 25);
+    Task<object> ListShiftsAsync(string? date, string? dealer, string? q = null, int page = 1, int pageSize = 25);
     Task<object> UpsertShiftAsync(UpsertShiftDto dto);
     Task<bool> DeleteShiftAsync(long id);
 
-    Task<object> ListBlocksAsync(string? dealer, int page = 1, int pageSize = 25);
+    Task<object> ListBlocksAsync(string? dealer, string? q = null, int page = 1, int pageSize = 25);
     Task<object> UpsertBlockAsync(UpsertBlockDto dto);
     Task<bool> DeleteBlockAsync(string blockCode);
 
-    Task<object> ListReasonCodesAsync(string? category, int page = 1, int pageSize = 25);
+    Task<object> ListReasonCodesAsync(string? category, string? q = null, int page = 1, int pageSize = 25);
     Task<object> UpsertReasonCodeAsync(UpsertReasonCodeDto dto);
     Task<bool> DeleteReasonCodeAsync(string code);
 
@@ -367,7 +367,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
     }
 
     // 6. TechnicianShifts
-    public async Task<object> ListShiftsAsync(string? date, string? dealer, int page = 1, int pageSize = 25)
+    public async Task<object> ListShiftsAsync(string? date, string? dealer, string? q = null, int page = 1, int pageSize = 25)
     {
         page = Math.Max(1, page); pageSize = NormSize(pageSize);
         var query = db.TechnicianShifts.AsNoTracking().Where(x => x.OrgId == Org);
@@ -375,6 +375,18 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
             query = query.Where(x => x.WorkDate.Date == d.Date);
         if (!string.IsNullOrWhiteSpace(dealer))
             query = query.Where(x => x.DealerCode == dealer);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                x.EngineerCode.ToLower().Contains(k) ||
+                x.EngineerName.ToLower().Contains(k) ||
+                x.DealerCode.ToLower().Contains(k) ||
+                x.ShiftCode.ToLower().Contains(k) ||
+                x.ShiftStatus.ToLower().Contains(k) ||
+                (x.OverrideBayCode != null && x.OverrideBayCode.ToLower().Contains(k)) ||
+                (x.Note != null && x.Note.ToLower().Contains(k)));
+        }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await query.OrderByDescending(x => x.WorkDate).ThenBy(x => x.EngineerCode)
@@ -415,11 +427,22 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
     }
 
     // 7. CalendarBlocks
-    public async Task<object> ListBlocksAsync(string? dealer, int page = 1, int pageSize = 25)
+    public async Task<object> ListBlocksAsync(string? dealer, string? q = null, int page = 1, int pageSize = 25)
     {
         page = Math.Max(1, page); pageSize = NormSize(pageSize);
         var query = db.CalendarBlocks.AsNoTracking().Where(x => x.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(dealer)) query = query.Where(x => x.DealerCode == dealer);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                x.BlockCode.ToLower().Contains(k) ||
+                x.DealerCode.ToLower().Contains(k) ||
+                x.BlockScope.ToLower().Contains(k) ||
+                x.BlockType.ToLower().Contains(k) ||
+                x.Reason.ToLower().Contains(k) ||
+                (x.BayCode != null && x.BayCode.ToLower().Contains(k)));
+        }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await query.OrderByDescending(x => x.StartDateTime).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
@@ -455,11 +478,20 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
     }
 
     // 8. ReasonCodes
-    public async Task<object> ListReasonCodesAsync(string? category, int page = 1, int pageSize = 25)
+    public async Task<object> ListReasonCodesAsync(string? category, string? q = null, int page = 1, int pageSize = 25)
     {
         page = Math.Max(1, page); pageSize = NormSize(pageSize);
         var query = db.ReasonCodes.AsNoTracking().Where(x => x.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(category)) query = query.Where(x => x.Category == category);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                x.Code.ToLower().Contains(k) ||
+                x.Name.ToLower().Contains(k) ||
+                x.Category.ToLower().Contains(k) ||
+                x.FaultAttribution.ToLower().Contains(k));
+        }
         var total = await query.CountAsync();
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var items = await query.OrderBy(x => x.SortOrder).ThenBy(x => x.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();

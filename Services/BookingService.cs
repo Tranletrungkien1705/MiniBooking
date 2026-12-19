@@ -896,7 +896,13 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var b = await db.ServiceBays.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == key);
         if (b is null) return false;
         var hasActiveAppt = await db.Appointments.AnyAsync(a => a.OrgId == Org && a.BayCode == key
-            && (a.Status == ApptStatus.Confirmed || a.Status == ApptStatus.CheckedIn || a.Status == ApptStatus.InService));
+            && (a.Status == ApptStatus.Requested
+                || a.Status == ApptStatus.Confirmed
+                || a.Status == ApptStatus.CheckedIn
+                || a.Status == ApptStatus.AssignedBayAndTech
+                || a.Status == ApptStatus.InService
+                || a.Status == ApptStatus.QualityCheck
+                || a.Status == ApptStatus.ReadyForPickup));
         if (hasActiveAppt)
             throw new InvalidOperationException($"Khoang {key} đang có lịch hẹn hoạt động, không thể xóa.");
         db.ServiceBays.Remove(b);
