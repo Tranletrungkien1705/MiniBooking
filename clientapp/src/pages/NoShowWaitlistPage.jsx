@@ -14,7 +14,7 @@ import {
 
 const CASE_STATUS_META = {
   Pending: { label: 'Chờ phục hồi', tone: 'warning' },
-  RecoverySent: { label: 'Đã gửi ZNS/SMS', tone: 'info' },
+  RecoverySent: { label: 'Đã lập link', tone: 'info' },
   Rescheduled: { label: 'Đã đặt lại lịch', tone: 'success' },
   Lost: { label: 'Hủy vĩnh viễn', tone: 'danger' }
 };
@@ -50,7 +50,7 @@ const AUDIT_FIELD_LABELS = {
   recoveryChannel: 'Kênh ZNS / SMS',
   recoveryLink: 'Link đặt lại lịch',
   offerNote: 'Ưu đãi giữ chân',
-  recoverySentAt: 'Thời điểm gửi ZNS/SMS',
+  recoverySentAt: 'Thời điểm lập link',
   bayStatus: 'Trạng thái khoang trống',
   freedBayCode: 'Khoang giải phóng',
   status: 'Trạng thái hàng chờ',
@@ -184,7 +184,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
         method: 'POST',
         body: recoverForm
       });
-      if (onToast) onToast(true, res.message || 'Đã gửi link phục hồi ZNS/SMS.');
+      if (onToast) onToast(true, res.message || 'Đã lập link phục hồi.');
       setRecoverTarget(null);
       await loadData();
       if (res.item?.auditTrail?.length) {
@@ -213,13 +213,13 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
           offerNote: 'Tặng kiểm tra 20 hạng mục + ưu tiên cầu nâng khi đặt lại trong 48h'
         }
       });
-      if (onToast) onToast(true, res.message || `Đã gửi phục hồi hàng loạt ${res.recoveredCount} ca.`);
+      if (onToast) onToast(true, res.message || `Đã lập link phục hồi cho ${res.recoveredCount} ca.`);
       setSelectedCaseIds([]);
       await loadData();
       if (res.auditEntries?.length) {
         openAuditDrawer(
           `Audit Diff · Phục hồi hàng loạt (${res.recoveredCount} ca)`,
-          'Gửi đồng loạt ZNS + SMS kèm link đặt lại lịch',
+          'Lập link đặt lại lịch cho các ca đã chọn',
           res.auditEntries
         );
       }
@@ -437,7 +437,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
   const kpiItems = useMemo(() => [
     {
       key: 'pending',
-      label: 'Chờ gửi phục hồi ZNS/SMS',
+      label: 'Chờ lập link phục hồi',
       value: summary?.pendingRecoveryCases ?? 0,
       tone: 'warning',
       delta: `${summary?.totalCases ?? 0} tổng ca`,
@@ -509,8 +509,8 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
   const toolbarFilters = mode === 'cases'
     ? [
         { key: 'all', label: 'Tất cả ca', active: statusFilter === 'all' && bayFilter === 'all', onClick: () => { setStatusFilter('all'); setBayFilter('all'); setPage(1); } },
-        { key: 'Pending', label: 'Chờ gửi ZNS/SMS', count: summary?.pendingRecoveryCases, active: statusFilter === 'Pending', onClick: () => { setStatusFilter('Pending'); setBayFilter('all'); setPage(1); } },
-        { key: 'RecoverySent', label: 'Đã gửi link', count: summary?.recoverySentCases, active: statusFilter === 'RecoverySent', onClick: () => { setStatusFilter('RecoverySent'); setBayFilter('all'); setPage(1); } },
+        { key: 'Pending', label: 'Chờ lập link', count: summary?.pendingRecoveryCases, active: statusFilter === 'Pending', onClick: () => { setStatusFilter('Pending'); setBayFilter('all'); setPage(1); } },
+        { key: 'RecoverySent', label: 'Đã lập link', count: summary?.recoverySentCases, active: statusFilter === 'RecoverySent', onClick: () => { setStatusFilter('RecoverySent'); setBayFilter('all'); setPage(1); } },
         { key: 'Freed', label: 'Khoang trống', count: summary?.freedBaysAvailable, active: bayFilter === 'Freed', onClick: () => { setStatusFilter('all'); setBayFilter('Freed'); setPage(1); } }
       ]
     : [
@@ -568,7 +568,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
       <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <strong>Luồng NoShowWorkflow (3 bước tự động):</strong>{' '}
-          <span className="muted">1. Đánh dấu No-Show &amp; phát hành Token → 2. Mời Top Waitlist nhận khoang trống → 3. Gửi link ZNS/SMS đặt lại 1-click</span>
+          <span className="muted">1. Đánh dấu No-Show &amp; phát hành Token → 2. Mời Top Waitlist nhận khoang trống → 3. Lập link đặt lại cho khách</span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn xs danger" onClick={openMarkNoShowModal}>+ Đánh dấu No-Show &amp; Phát Token</button>
@@ -679,7 +679,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
                                   });
                                 }}
                               >
-                                {c.recoveryStatus === 'Pending' ? 'Gửi ZNS/SMS' : 'Gửi lại'}
+                                {c.recoveryStatus === 'Pending' ? 'Lập link' : 'Lập lại'}
                               </button>
                               <button
                                 type="button"
@@ -906,10 +906,10 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
         actions={[
           {
             key: 'batch-recover',
-            label: 'Gửi phục hồi ZNS/SMS hàng loạt',
+            label: 'Lập link phục hồi hàng loạt',
             variant: 'primary',
             loading: batchBusy,
-            loadingLabel: 'Đang gửi ZNS/SMS...',
+            loadingLabel: 'Đang lập link...',
             onClick: handleBatchRecover
           }
         ]}
@@ -917,7 +917,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
 
       {recoverTarget && (
         <Modal
-          title={`Gửi phục hồi ZNS/SMS · ${recoverTarget.caseCode}`}
+          title={`Lập link phục hồi · ${recoverTarget.caseCode}`}
           onClose={() => setRecoverTarget(null)}
           footer={
             <>
@@ -928,7 +928,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
                 className="btn sm"
                 disabled={busyId === `rec-${recoverTarget.id}`}
               >
-                {busyId === `rec-${recoverTarget.id}` ? 'Đang gửi...' : 'Kích hoạt ZNS/SMS & Link đặt lại'}
+                {busyId === `rec-${recoverTarget.id}` ? 'Đang lập...' : 'Lập link đặt lại'}
               </button>
             </>
           }
@@ -938,7 +938,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
               Khách hàng: <strong>{recoverTarget.customerName}</strong> ({recoverTarget.phone}) · Xe <strong>{recoverTarget.plate}</strong>
             </div>
             <label style={{ display: 'grid', gap: 4 }}>
-              <span>Kênh gửi tự động</span>
+              <span>Kênh liên hệ</span>
               <select
                 value={recoverForm.channel}
                 onChange={(e) => setRecoverForm((f) => ({ ...f, channel: e.target.value }))}
@@ -1119,7 +1119,7 @@ export default function NoShowWaitlistPage({ onToast, refreshKey }) {
                   Link: <span className="mono">{markResult.recovery?.rescheduleLink}</span>
                 </div>
                 <div style={{ fontSize: 12 }}>
-                  Đã tự động gửi lời mời nhận slot tới <strong>{markResult.waitlistOffers?.length || 0}</strong> khách Waitlist và xếp hàng <strong>{markResult.notificationsQueued}</strong> tin nhắn ZNS/SMS.
+                  Đã lập lời mời nhận slot cho <strong>{markResult.waitlistOffers?.length || 0}</strong> khách Waitlist và xếp hàng <strong>{markResult.notificationsQueued}</strong> tin vào hàng chờ (chưa gửi, app chưa nối cổng ZNS/SMS).
                 </div>
               </div>
             )}

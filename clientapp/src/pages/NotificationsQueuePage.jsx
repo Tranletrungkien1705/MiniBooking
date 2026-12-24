@@ -40,7 +40,7 @@ export default function NotificationsQueuePage({ onToast, refreshKey }) {
   const act = async (id, action) => {
     try {
       const res = await api(`/api/v1/notifications/${id}/${action}`, { method: 'POST', body: { bypassQuietHours: bypassQuiet } });
-      onToast(true, `Tin #${res.code}: ${res.status}`);
+      onToast(true, res.status === 'Sent' ? `Đã đánh dấu tin ${res.code} là đã gửi. App chưa nối cổng ZNS/SMS, hãy gửi tin cho khách bằng tay.` : `Tin ${res.code}: ${res.status}`);
       load();
     } catch (e) {
       if (e.message !== 'AUTH_REQUIRED') onToast(false, e.message);
@@ -76,7 +76,7 @@ export default function NotificationsQueuePage({ onToast, refreshKey }) {
     <div>
       <div className="kpi-grid">
         <div className="kpi"><div className="kpi-label">Đang chờ gửi (Queued)</div><div className="kpi-val">{sum.queued ?? 0}</div><div className="kpi-sub">T-24h, T-2h, Waitlist &amp; CSKH</div></div>
-        <div className="kpi"><div className="kpi-label">Đã gửi thành công (Sent)</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{sum.sent ?? 0}</div><div className="kpi-sub">Tuân thủ Consent NĐ 13/2023</div></div>
+        <div className="kpi"><div className="kpi-label">Đã đánh dấu gửi (Sent)</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{sum.sent ?? 0}</div><div className="kpi-sub">Tuân thủ Consent NĐ 13/2023</div></div>
         <div className="kpi"><div className="kpi-label">Lỗi cần gửi lại (Failed)</div><div className="kpi-val" style={{ color: 'var(--err)' }}>{sum.failed ?? 0}</div><div className="kpi-sub">Fallback Zalo ZNS → SMS Brandname</div></div>
       </div>
 
@@ -100,7 +100,7 @@ export default function NotificationsQueuePage({ onToast, refreshKey }) {
             <select value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }}>
               <option value="">Tất cả</option>
               <option value="Queued">Chờ gửi (Queued)</option>
-              <option value="Sent">Đã gửi (Sent)</option>
+              <option value="Sent">Đã đánh dấu gửi (Sent)</option>
               <option value="Failed">Lỗi (Failed)</option>
               <option value="SkippedQuietHours">Tạm hoãn NĐ91</option>
               <option value="Cancelled">Đã hủy</option>
@@ -138,8 +138,8 @@ export default function NotificationsQueuePage({ onToast, refreshKey }) {
                   <td><span className={`badge ${n.status === 'Sent' ? 'success' : n.status === 'Failed' ? 'danger' : n.status === 'Queued' ? 'warning' : 'secondary'}`}>{n.status}</span></td>
                   <td>
                     <div style={{ display: 'flex', gap: 4 }}>
-                      {n.status === 'Queued' && <button type="button" className="btn xs" onClick={() => act(n.id, 'send')}>Gửi ngay</button>}
-                      {(n.status === 'Failed' || n.status === 'SkippedQuietHours') && <button type="button" className="btn xs info" onClick={() => act(n.id, 'retry')}>Gửi lại</button>}
+                      {n.status === 'Queued' && <button type="button" className="btn xs" onClick={() => act(n.id, 'send')}>Đánh dấu đã gửi</button>}
+                      {(n.status === 'Failed' || n.status === 'SkippedQuietHours') && <button type="button" className="btn xs info" onClick={() => act(n.id, 'retry')}>Đánh dấu đã gửi</button>}
                       {n.status === 'Queued' && <button type="button" className="btn xs danger" onClick={() => act(n.id, 'cancel')}>Hủy</button>}
                     </div>
                   </td>

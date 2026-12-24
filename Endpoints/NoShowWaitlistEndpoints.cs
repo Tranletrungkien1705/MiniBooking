@@ -651,7 +651,7 @@ public sealed class NoShowWaitlistStore
 
         var audit = new NoShowAuditEntry(
             Id: $"aud-{existing.CaseCode}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            ActionLabel: $"Gửi link phục hồi {channel}",
+            ActionLabel: $"Lập link phục hồi {channel}",
             Actor: actor,
             ActorRole: actorRole,
             Timestamp: nowIso,
@@ -1117,7 +1117,7 @@ public static class NoShowWaitlistEndpoints
                 channel = item.RecoveryChannel,
                 offerNote = item.OfferNote,
                 auditEntry = audit,
-                message = $"Đã gửi link phục hồi qua {item.RecoveryChannel} tới {item.CustomerName} ({item.Phone})."
+                message = $"Đã lập link phục hồi cho {item.CustomerName} ({item.Phone}), kênh {item.RecoveryChannel}. App chưa nối cổng gửi tin nên khách chưa nhận được, hãy liên hệ khách trực tiếp."
             });
         });
 
@@ -1138,7 +1138,7 @@ public static class NoShowWaitlistEndpoints
                 skippedCount,
                 items,
                 auditEntries = audits,
-                message = $"Đã gửi phục hồi hàng loạt thành công cho {recoveredCount} khách hàng."
+                message = $"Đã lập link phục hồi cho {recoveredCount} khách. App chưa nối cổng gửi tin nên khách chưa nhận được, hãy liên hệ khách trực tiếp."
             });
         });
 

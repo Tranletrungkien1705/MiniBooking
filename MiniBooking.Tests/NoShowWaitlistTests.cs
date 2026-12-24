@@ -129,6 +129,7 @@ public class NoShowWaitlistTests
             Assert.Equal(HttpStatusCode.OK, singleResp.StatusCode);
             var singleJson = await singleResp.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("RecoverySent", singleJson.GetProperty("item").GetProperty("recoveryStatus").GetString());
+            Assert.Contains("chưa nối cổng gửi tin", singleJson.GetProperty("message").GetString()); // không được báo đã gửi
             Assert.StartsWith("https://booking.vinacore.vn/r/", singleJson.GetProperty("recoveryLink").GetString());
             Assert.Equal("Pending", singleJson.GetProperty("auditEntry").GetProperty("before").GetProperty("recoveryStatus").GetString());
             Assert.Equal("RecoverySent", singleJson.GetProperty("auditEntry").GetProperty("after").GetProperty("recoveryStatus").GetString());

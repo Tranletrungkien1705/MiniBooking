@@ -343,5 +343,5 @@ tbody tr:hover { background: #f8fafc; }
 @media (max-width: 640px) {
   html body .vsky-topbar-left { flex: 0 0 auto; overflow: visible; }
   html body .vsky-topbar :is(.vefx-trigger-btn, .vrbac-btn, .vsky-brand-name, .vsky-brand-sub) { display: none !important; }
-  .mb-account-btn { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mb-account-btn { display: block; max-width: 72px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
