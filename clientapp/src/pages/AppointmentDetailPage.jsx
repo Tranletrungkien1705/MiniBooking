@@ -4,6 +4,8 @@ import { api, downloadExport, exportTable, fmtDT, fmtMoney } from '../api';
 import { Icon, StatePipeline, StatusBadge } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
 
+const DEPOSIT_TEXT = { Pending: 'Chờ thu cọc', Held: 'Đang giữ cọc', Applied: 'Đã cấn trừ', Refunded: 'Đã hoàn cọc', Forfeited: 'Mất cọc' };
+
 export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKey, onSaved }) {
   const { code } = useParams();
   const navigate = useNavigate();
@@ -500,7 +502,7 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
         <div className="mb-fp-kpi">
           <span className="muted">Cọc giữ lịch &amp; Audit</span>
           <strong className="tnum" style={{ fontSize: 18 }}>{detail.depositAmount ? fmtMoney(detail.depositAmount) : 'Chưa thu cọc'}</strong>
-          <span className="muted">{detail.depositStatus || 'None'} · {(detail.auditLogs || []).length} nhật ký</span>
+          <span className="muted">{DEPOSIT_TEXT[detail.depositStatus] || 'Không cần cọc'} · {(detail.auditLogs || []).length} nhật ký</span>
         </div>
       </div>
 
@@ -578,7 +580,7 @@ export default function AppointmentDetailPage({ onOpenAction, onToast, refreshKe
           <div className="card">
             <h3 className="card-title" style={{ marginBottom: 12 }}>Quản lý Tiền cọc Giữ lịch &amp; Phụ tùng Đặt trước</h3>
             <div className="mb-kv-grid" style={{ marginBottom: 14 }}>
-              <div><div className="muted">Trạng thái tiền cọc</div><strong>{detail.depositStatus || 'None'}</strong></div>
+              <div><div className="muted">Trạng thái tiền cọc</div><strong>{DEPOSIT_TEXT[detail.depositStatus] || 'Không cần cọc'}</strong></div>
               <div><div className="muted">Số tiền cọc hiện giữ</div><strong className="tnum">{fmtMoney(detail.depositAmount || 0)}</strong></div>
             </div>
             <div className="form-grid" style={{ marginBottom: 12 }}>

@@ -790,7 +790,7 @@ public sealed class RoundRobinAndRoutingService(
         }
 
         if (appt is null) return null;
-        if (appt.Status is ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.Rescheduled)
+        if (appt.Status is not (ApptStatus.Requested or ApptStatus.Waitlisted or ApptStatus.Confirmed))
             throw new InvalidOperationException($"Lịch {appt.Code} đang ở trạng thái {appt.Status}, không thể đánh dấu No-Show.");
 
         var prevStatus = appt.Status.ToString();
@@ -982,6 +982,10 @@ public sealed class RoundRobinAndRoutingService(
         if (rec is null) return null;
         if (rec.Status == "Rescheduled")
             throw new InvalidOperationException("Token đặt lại lịch này đã được sử dụng trước đó.");
+        if (rec.ExpiresAt < DateTime.Now)
+            throw new InvalidOperationException("Link đặt lại lịch đã hết hạn.");
+        if (dto.NewPreferredAt < DateTime.Now)
+            throw new InvalidOperationException("Giờ hẹn mới đã qua, chọn thời gian khác.");
 
         var appt = await db.Appointments.FirstOrDefaultAsync(a => a.OrgId == Org && a.Code == rec.AppointmentCode);
         if (appt is null) return null;
@@ -1009,6 +1013,21 @@ public sealed class RoundRobinAndRoutingService(
             {
                 System.Diagnostics.Trace.TraceWarning("Reschedule RoundRobin bay pick skipped: {0}", ex.Message);
             }
+        }
+
+        chosenBay ??= appt.BayCode;
+        if (chosenBay is not null)
+        {
+            var newEnd = dto.NewPreferredAt.AddMinutes(Math.Max(15, appt.EstimatedMinutes) + Math.Max(0, appt.BufferMinutes));
+            var bay = await db.ServiceBays.AsNoTracking().FirstOrDefaultAsync(b => b.OrgId == Org && b.Code == chosenBay && b.Active)
+                ?? throw new InvalidOperationException($"Không tìm thấy khoang {chosenBay}.");
+            var near = await db.Appointments.AsNoTracking()
+                .Where(a => a.OrgId == Org && a.BayCode == chosenBay && a.Id != appt.Id
+                            && a.PreferredAt >= dto.NewPreferredAt.Date.AddDays(-1) && a.PreferredAt < dto.NewPreferredAt.Date.AddDays(2)
+                            && a.Status != ApptStatus.Done && a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow && a.Status != ApptStatus.Rescheduled)
+                .ToListAsync();
+            if (near.Count(a => IntervalsOverlap(dto.NewPreferredAt, newEnd, a.PreferredAt, PlannedEnd(a))) >= Math.Max(1, bay.CapacityPerSlot))
+                throw new InvalidOperationException($"Khoang {chosenBay} đã kín lịch lúc {dto.NewPreferredAt:HH:mm dd/MM}.");
         }
 
         appt.PreferredAt = dto.NewPreferredAt;

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { VinaI18nProvider } from './vinacore-ui';
+import '@fontsource-variable/josefin-sans/wght.css';
 import './vinacore-ui/styles/vinacore-responsive.css';
 import './styles.css';
 

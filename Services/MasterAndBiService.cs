@@ -632,15 +632,15 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
         // On-Time Delivery SLA: done within EstimatedMinutes + BufferMinutes
         var doneList = appts.Where(a => a.Status == ApptStatus.Done).ToList();
         int onTimeDone = doneList.Count(a => (a.ActualMinutes ?? a.EstimatedMinutes) <= a.EstimatedMinutes + a.BufferMinutes);
-        double onTimeDeliverySlaPct = doneList.Count > 0 ? Math.Round(onTimeDone * 100.0 / doneList.Count, 1) : 92.5;
+        double? onTimeDeliverySlaPct = doneList.Count > 0 ? Math.Round(onTimeDone * 100.0 / doneList.Count, 1) : (double?)null;
 
         var confirmDelays = appts.Where(a => a.ConfirmedAt.HasValue)
             .Select(a => Math.Max(1, Math.Min(120, (a.ConfirmedAt!.Value - a.CreatedAt).TotalMinutes))).ToList();
-        double avgConfirmSlaMin = confirmDelays.Count > 0 ? Math.Round(confirmDelays.Average(), 1) : 12.0;
+        double? avgConfirmSlaMin = confirmDelays.Count > 0 ? Math.Round(confirmDelays.Average(), 1) : (double?)null;
 
         var checkinWaits = appts.Where(a => a.CheckedInAt.HasValue && a.ArrivedAt.HasValue)
             .Select(a => Math.Max(1, (a.CheckedInAt!.Value - a.ArrivedAt!.Value).TotalMinutes)).ToList();
-        double avgCheckInWaitMin = checkinWaits.Count > 0 ? Math.Round(checkinWaits.Average(), 1) : 4.5;
+        double? avgCheckInWaitMin = checkinWaits.Count > 0 ? Math.Round(checkinWaits.Average(), 1) : (double?)null;
 
         // 3. Technician Productivity
         var techStats = engineers.Select(e =>
@@ -745,8 +745,8 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant) :
             totalAudits = audits.Count,
             reopenOverrides = audits.Count(l => l.Action is "ManagerReopen" or "BayBreakdownReassign"),
             totalReschedules = appts.Sum(a => a.RescheduleCount),
-            nd13ConsentPct = customers.Count > 0 ? Math.Round(customers.Count(c => c.ConsentAccepted) * 100.0 / customers.Count, 1) : 100.0,
-            znsOptInPct = customers.Count > 0 ? Math.Round(customers.Count(c => c.ZnsOptIn) * 100.0 / customers.Count, 1) : 100.0
+            nd13ConsentPct = customers.Count > 0 ? Math.Round(customers.Count(c => c.ConsentAccepted) * 100.0 / customers.Count, 1) : (double?)null,
+            znsOptInPct = customers.Count > 0 ? Math.Round(customers.Count(c => c.ZnsOptIn) * 100.0 / customers.Count, 1) : (double?)null
         };
 
         return new

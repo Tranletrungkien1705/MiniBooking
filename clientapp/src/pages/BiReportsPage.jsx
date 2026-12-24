@@ -121,9 +121,9 @@ export default function BiReportsPage({ onToast, refreshKey }) {
         <div className="kpi-grid" style={{ marginBottom: 0 }}>
           <div className="kpi"><div className="kpi-top"><span className="kpi-label">R01 · Bay Utilization %</span><span className="kpi-icon"><Icon name="wrench" /></span></div><div className="kpi-val">{k.bayUtilizationPct ?? 0}%</div><div className="kpi-sub">Tỷ lệ lấp đầy khoang toàn xưởng</div></div>
           <div className="kpi"><div className="kpi-top"><span className="kpi-label">R03 · No-Show &amp; Show-Up</span><span className="kpi-icon"><Icon name="shield" /></span></div><div className="kpi-val" style={{ color: (k.noShowRatePct || 0) > 8 ? 'var(--err)' : 'var(--text)' }}>{k.noShowRatePct ?? 0}%</div><div className="kpi-sub">Show-up: {k.showUpRatePct ?? 0}% · Hủy: {k.cancelRatePct ?? 0}%</div></div>
-          <div className="kpi"><div className="kpi-top"><span className="kpi-label">R06 · On-Time SLA &amp; Wait</span><span className="kpi-icon"><Icon name="clock" /></span></div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{k.onTimeDeliverySlaPct ?? 0}%</div><div className="kpi-sub">Confirm: {k.avgConfirmSlaMin ?? 0}p · Check-in: {k.avgCheckInWaitMin ?? 0}p</div></div>
+          <div className="kpi"><div className="kpi-top"><span className="kpi-label">R06 · On-Time SLA &amp; Wait</span><span className="kpi-icon"><Icon name="clock" /></span></div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{k.onTimeDeliverySlaPct == null ? '—' : `${k.onTimeDeliverySlaPct}%`}</div><div className="kpi-sub">Confirm: {k.avgConfirmSlaMin == null ? '—' : `${k.avgConfirmSlaMin} phút`} · Check-in: {k.avgCheckInWaitMin == null ? '—' : `${k.avgCheckInWaitMin} phút`}</div></div>
           <div className="kpi"><div className="kpi-top"><span className="kpi-label">R04 · Doanh thu &amp; ARO</span><span className="kpi-icon"><Icon name="chart" /></span></div><div className="kpi-val">{fmtMoney(k.realizedRevenue)}</div><div className="kpi-sub">Dự toán: {fmtMoney(k.estimatedRevenue)} · ARO: {fmtMoney(k.aro)}</div></div>
-          <div className="kpi"><div className="kpi-top"><span className="kpi-label">R05/R07 · CSKH &amp; Phụ tùng</span><span className="kpi-icon"><Icon name="bell" /></span></div><div className="kpi-val">{k.careConversionRatePct ?? 0}%</div><div className="kpi-sub">Rủi ro thiếu PT: {k.partsShortageRiskCount ?? 0} xe · ZNS: {aud.znsOptInPct ?? 100}%</div></div>
+          <div className="kpi"><div className="kpi-top"><span className="kpi-label">R05/R07 · CSKH &amp; Phụ tùng</span><span className="kpi-icon"><Icon name="bell" /></span></div><div className="kpi-val">{k.careConversionRatePct ?? 0}%</div><div className="kpi-sub">Rủi ro thiếu PT: {k.partsShortageRiskCount ?? 0} xe · ZNS: {aud.znsOptInPct == null ? '—' : `${aud.znsOptInPct}%`}</div></div>
         </div>
       </div>
 
@@ -232,8 +232,8 @@ export default function BiReportsPage({ onToast, refreshKey }) {
               <div className="kpi"><div className="kpi-label">Check-in trễ &gt;10p</div><div className="kpi-val">{sla.checkInOver10m ?? 0}</div></div>
               <div className="kpi"><div className="kpi-label">Giao xe quá dự kiến</div><div className="kpi-val">{sla.deliveryOverdue ?? 0}</div></div>
               <div className="kpi"><div className="kpi-label">Ngoại lệ / Mở lại lịch</div><div className="kpi-val">{aud.reopenOverrides ?? 0}</div></div>
-              <div className="kpi"><div className="kpi-label">Tỷ lệ Consent NĐ 13</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{aud.nd13ConsentPct ?? 100}%</div></div>
-              <div className="kpi"><div className="kpi-label">Tỷ lệ ZNS Opt-In</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{aud.znsOptInPct ?? 100}%</div></div>
+              <div className="kpi"><div className="kpi-label">Tỷ lệ Consent NĐ 13</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{aud.nd13ConsentPct == null ? '—' : `${aud.nd13ConsentPct}%`}</div></div>
+              <div className="kpi"><div className="kpi-label">Tỷ lệ ZNS Opt-In</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{aud.znsOptInPct == null ? '—' : `${aud.znsOptInPct}%`}</div></div>
             </div>
           </div>
         </div>

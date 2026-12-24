@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Security.Claims;
 using System.Text.Json;
+using MiniBooking.Services;
 using VinaCore.Core.Data;
 
 namespace MiniBooking.Endpoints;
@@ -746,7 +747,7 @@ public sealed class NoShowWaitlistStore
         var assignedSlotAt = !string.IsNullOrWhiteSpace(req?.SlotAt)
             ? req!.SlotAt!.Trim()
             : targetCase?.ScheduledAt ?? DateTime.Today.AddHours(10).ToString("yyyy-MM-ddTHH:mm:ss");
-        var assignedBookingCode = $"AP-WL-{DateTime.UtcNow:MMddHHmm}{wl.Id:00}";
+        var assignedBookingCode = $"AP-WL-{DateTime.UtcNow:yyMMddHHmmss}{wl.Id:00}";
         var nowIso = DateTime.UtcNow.ToString("O");
         var noteText = string.IsNullOrWhiteSpace(req?.Note)
             ? $"Tự động lấp khoang {assignedBay}{(targetCase != null ? $" từ ca {targetCase.CaseCode}" : "")} (ưu tiên điểm {wl.PriorityScore})"
@@ -1157,6 +1158,7 @@ public static class NoShowWaitlistEndpoints
             AutoFillBayRequest? body,
             HttpContext http,
             NoShowWaitlistStore store,
+            IBookingService bookings,
             CancellationToken ct) =>
         {
             var (actor, role) = ResolveActor(http);
@@ -1168,14 +1170,26 @@ public static class NoShowWaitlistEndpoints
             if (waitlistItem is null)
                 return Results.NotFound(new { id, error = "Không tìm thấy khách hàng trong danh sách chờ Waitlist." });
 
+            // Mã hẹn phải là lịch thật trong sổ hẹn, không chỉ là mã ghi trên hàng chờ.
+            string? bayWarning = null;
+            BookDto Booking(string? bay) => new(waitlistItem.CustomerName, waitlistItem.Phone, null, waitlistItem.Plate, waitlistItem.ServiceName,
+                DateTime.TryParse(waitlistItem.AssignedSlotAt, out var slot) ? slot : DateTime.Today.AddDays(1).AddHours(9),
+                waitlistItem.DealerCode, waitlistItem.Note, BayCode: bay, EstimatedCost: waitlistItem.EstimatedRevenue, ChannelCode: "Waitlist");
+            var bookingCode = waitlistItem.AssignedBookingCode!;
+            try { await bookings.BookAsync(Booking(waitlistItem.AssignedBayCode), bookingCode); }
+            catch (InvalidOperationException ex) { bayWarning = ex.Message; await bookings.BookAsync(Booking(null), bookingCode); }
+
             return Results.Ok(new
             {
+                bayWarning,
                 waitlistItem,
                 filledCase,
                 assignedBayCode = waitlistItem.AssignedBayCode,
                 assignedBookingCode = waitlistItem.AssignedBookingCode,
                 auditEntry = audit,
-                message = $"Đã tự động lấp khoang {waitlistItem.AssignedBayCode} cho {waitlistItem.CustomerName} ({waitlistItem.AssignedBookingCode})."
+                message = bayWarning is null
+                    ? $"Đã tự động lấp khoang {waitlistItem.AssignedBayCode} cho {waitlistItem.CustomerName} ({bookingCode})."
+                    : $"Đã tạo lịch {bookingCode} cho {waitlistItem.CustomerName}, chưa xếp được khoang: {bayWarning}"
             });
         });
 

@@ -10,7 +10,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
   const [searchParams] = useSearchParams();
   const initialStatus = searchParams.get('status') || '';
   const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
-  const [filters, setFilters] = useState({ q: '', status: initialStatus, dealer: '', date: '' });
+  const [filters, setFilters] = useState({ q: '', status: initialStatus, dealer: '', date: searchParams.get('date') || '' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(true);
@@ -74,7 +74,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
   };
 
   const resetSavedView = () => {
-    setFilters({ q: '', status: '', dealer: '', date: '' });
+    setFilters({ q: '', status: '', dealer: '', date: searchParams.get('date') || '' });
     setPage(1);
     setApplyTick((t) => t + 1);
   };

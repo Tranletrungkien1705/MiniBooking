@@ -43,7 +43,7 @@ public class DomainWorkflowE2ETests
         }
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(string dbFile) =>
+    internal static WebApplicationFactory<Program> CreateFactory(string dbFile) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={dbFile}");

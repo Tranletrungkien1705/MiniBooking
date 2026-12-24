@@ -63,7 +63,7 @@ public record QueueProcessDto(bool BypassQuietHours = false, string? Note = null
 
 public interface IBookingService
 {
-    Task<object> BookAsync(BookDto dto);
+    Task<object> BookAsync(BookDto dto, string? fixedCode = null);
     Task<object?> StatusAsync(string code, string? phoneLast4 = null);
     Task<object> ListAsync(string? status, string? dealer, string? date, string? q = null, int page = 1, int pageSize = 25);
     Task<object?> DetailAsync(string code);
@@ -236,7 +236,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         });
     }
 
-    public async Task<object> BookAsync(BookDto dto)
+    public async Task<object> BookAsync(BookDto dto, string? fixedCode = null)
     {
         var dealer = string.IsNullOrWhiteSpace(dto.DealerCode) ? "VN001" : dto.DealerCode.Trim().ToUpperInvariant();
         ServiceCatalog? catalog = null;
@@ -254,8 +254,8 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         string code;
         do
         {
-            code = "AP" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(1000, 9999);
-        } while (await db.Appointments.AsNoTracking().AnyAsync(x => x.OrgId == Org && x.Code == code));
+            code = fixedCode ?? "AP" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(1000, 9999);
+        } while (fixedCode is null && await db.Appointments.AsNoTracking().AnyAsync(x => x.OrgId == Org && x.Code == code));
         var a = new Appointment
         {
             OrgId = Org,
@@ -281,7 +281,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
             ConsentAcceptedAt = dto.ConsentAccepted ? DateTime.Now : null,
             CareReminderId = dto.CareReminderId,
             DepositAmount = catalog is { DepositRequired: true } ? catalog.DepositAmount : 0m,
-            DepositStatus = catalog is { DepositRequired: true } ? "Held" : "None",
+            DepositStatus = catalog is { DepositRequired: true } ? "Pending" : "None", // chờ thu, chưa có tiền thật
             PartsPreCheckStatus = catalog is { RequiresPartsPreCheck: true } ? "Ready" : "NotRequired",
             Note = dto.Note,
             Status = ApptStatus.Requested
@@ -298,16 +298,21 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var a = await db.Appointments.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Code == code);
         if (a is null) return null;
 
-        if (!string.IsNullOrWhiteSpace(phoneLast4) && !a.Phone.EndsWith(phoneLast4.Trim(), StringComparison.Ordinal))
+        // Bắt đủ 4 số, nếu không người lạ dò được từng số một.
+        if (!string.IsNullOrWhiteSpace(phoneLast4) && (phoneLast4.Trim().Length != 4 || !a.Phone.EndsWith(phoneLast4.Trim(), StringComparison.Ordinal)))
             return new { a.Code, verified = false, error = "4 số cuối điện thoại không khớp." };
 
+        // Chưa xác minh 4 số cuối thì không lộ tên và biển số cho người chỉ đoán được mã.
+        var verified = !string.IsNullOrWhiteSpace(phoneLast4) && phoneLast4.Trim().Length == 4;
+        static string? Mask(string? v) => string.IsNullOrWhiteSpace(v) ? v : v.Trim()[..1] + "***";
         var maskedPhone = a.Phone.Length >= 4 ? new string('*', Math.Max(0, a.Phone.Length - 4)) + a.Phone[^4..] : "****";
         return new
         {
             a.Code,
-            a.CustomerName,
-            phoneMasked = maskedPhone,
-            a.Plate,
+            verified,
+            CustomerName = verified ? a.CustomerName : Mask(a.CustomerName),
+            phoneMasked = verified ? maskedPhone : "****",
+            Plate = verified ? a.Plate : Mask(a.Plate),
             a.ServiceType,
             a.PreferredAt,
             plannedEndAt = PlannedEnd(a),
@@ -485,7 +490,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
     public async Task<object?> ReadyForPickupAsync(string code)
     {
         var a = await Get(code);
-        if (a is null || a.Status is not (ApptStatus.QualityCheck or ApptStatus.InService or ApptStatus.CheckedIn)) return null;
+        if (a is null || a.Status is not ApptStatus.QualityCheck) return null;
         var prev = a.Status.ToString();
         a.Status = ApptStatus.ReadyForPickup;
         a.QcPassedAt ??= DateTime.Now;
@@ -561,6 +566,8 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var a = await Get(code);
         if (a is null || a.Status is ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.NoShow or ApptStatus.Rescheduled) return null;
 
+        if (noShow && a.Status is not (ApptStatus.Requested or ApptStatus.Waitlisted or ApptStatus.Confirmed)) return null; // xe đã vào xưởng thì không phải vắng mặt
+
         var prev = a.Status.ToString();
         a.Status = noShow ? ApptStatus.NoShow : ApptStatus.Cancelled;
         if (!string.IsNullOrWhiteSpace(reason)) a.CancelReason = reason.Trim();
@@ -601,6 +608,10 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
     {
         var a = await Get(code);
         if (a is null || a.Status is ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.NoShow or ApptStatus.Rescheduled) return null;
+        if (a.Status is not (ApptStatus.Requested or ApptStatus.Waitlisted or ApptStatus.Confirmed))
+            throw new InvalidOperationException($"Xe của lịch {a.Code} đã vào xưởng, không dời được.");
+        if (dto.NewPreferredAt < DateTime.Now)
+            throw new InvalidOperationException("Giờ hẹn mới đã qua, chọn thời gian khác.");
         if (a.RescheduleCount >= 2)
             throw new InvalidOperationException($"Lịch {a.Code} đã dời {a.RescheduleCount}/2 lần (đạt giới hạn tối đa).");
 
@@ -632,6 +643,10 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         if (a is null) return null;
         if (string.IsNullOrWhiteSpace(dto.Reason))
             throw new InvalidOperationException("Bắt buộc nhập lý do mở lại lịch hẹn.");
+
+        if (a.Status is not (ApptStatus.Done or ApptStatus.Cancelled or ApptStatus.NoShow))
+            throw new InvalidOperationException($"Lịch {a.Code} đang chạy, không cần mở lại.");
+        await ValidateBayAndEngineerOverlapAsync(a.BayCode, a.Engineer, a.PreferredAt, a.EstimatedMinutes, a.BufferMinutes, a.DealerCode, a.Code);
 
         var prev = a.Status.ToString();
         a.Status = ApptStatus.Confirmed;
@@ -819,7 +834,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var noShowCnt = CountOf(ApptStatus.NoShow);
         var arrivedCnt = doneCnt + CountOf(ApptStatus.CheckedIn) + CountOf(ApptStatus.AssignedBayAndTech) + CountOf(ApptStatus.InService) + CountOf(ApptStatus.QualityCheck) + CountOf(ApptStatus.ReadyForPickup);
         var showUpDenom = arrivedCnt + noShowCnt;
-        var showUpRatePct = showUpDenom > 0 ? Math.Round(arrivedCnt * 100.0 / showUpDenom, 1) : 100.0;
+        var showUpRatePct = showUpDenom > 0 ? Math.Round(arrivedCnt * 100.0 / showUpDenom, 1) : (double?)null;
         var now = DateTime.Now;
         var latePending = await q.CountAsync(a => (a.Status == ApptStatus.Requested || a.Status == ApptStatus.Confirmed) && a.PreferredAt < now);
 
@@ -976,6 +991,9 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var key = code.Trim().ToUpperInvariant();
         var e = await db.Engineers.FirstOrDefaultAsync(x => x.OrgId == Org && x.Code == key);
         if (e is null) return false;
+        if (await db.Appointments.AnyAsync(a => a.OrgId == Org && (a.Engineer == e.Name || a.Engineer == e.Code)
+            && a.Status != ApptStatus.Done && a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow && a.Status != ApptStatus.Rescheduled))
+            throw new InvalidOperationException($"Kỹ thuật viên {e.Name} đang có lịch hẹn, không thể xóa.");
         db.Engineers.Remove(e);
         await db.SaveChangesAsync();
         return true;
@@ -1210,7 +1228,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var entry = new WaitlistEntry
         {
             OrgId = Org,
-            Code = "WL" + DateTime.Now.ToString("yyMMddHHmm") + Random.Shared.Next(10, 99),
+            Code = "WL" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(1000, 9999),
             CustomerName = dto.CustomerName.Trim(),
             Phone = dto.Phone.Trim(),
             Plate = dto.Plate?.Trim().ToUpperInvariant(),
@@ -1234,7 +1252,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         return await ExecuteInTransactionAsync<object?>(async () =>
         {
             var w = await db.WaitlistEntries.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
-            if (w is null || w.Status == "Converted") return null;
+            if (w is null || w.Status is "Converted" or "Cancelled") return null;
 
             var booked = await BookAsync(new BookDto(
                 w.CustomerName, w.Phone, w.Vin, w.Plate, w.ServiceType,
@@ -1255,7 +1273,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
     public async Task<bool> CancelWaitlistAsync(long id)
     {
         var w = await db.WaitlistEntries.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
-        if (w is null) return false;
+        if (w is null || w.Status == "Converted") return false;
         w.Status = "Cancelled";
         await db.SaveChangesAsync();
         return true;
@@ -1346,8 +1364,12 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var prev = a.DepositStatus;
         switch (dto.Action.Trim().ToLowerInvariant())
         {
+            case "hold" when a.DepositStatus is "Applied" or "Forfeited":
+            case "apply" or "refund" or "forfeit" when a.DepositStatus != "Held":
+                throw new InvalidOperationException($"Tiền cọc của {a.Code} không ở trạng thái làm được thao tác này.");
             case "hold":
-                a.DepositAmount = dto.Amount > 0 ? dto.Amount : (a.DepositAmount > 0 ? a.DepositAmount : 500_000m);
+                if (dto.Amount <= 0 && a.DepositAmount <= 0) throw new InvalidOperationException("Nhập số tiền cọc đã thu.");
+                if (dto.Amount > 0) a.DepositAmount = dto.Amount;
                 a.DepositStatus = "Held";
                 break;
             case "apply":
@@ -1435,7 +1457,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         var booking = new TestDriveBooking
         {
             OrgId = Org,
-            Code = "TD" + DateTime.Now.ToString("yyMMddHHmm") + Random.Shared.Next(10, 99),
+            Code = "TD" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(1000, 9999),
             VehicleCode = vCode,
             Model = veh.Model,
             DealerCode = veh.DealerCode,
@@ -1475,8 +1497,8 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
                 if (dto?.OdoKm.HasValue == true && b.StartOdoKm.HasValue && dto.OdoKm.Value < b.StartOdoKm.Value)
                     throw new InvalidOperationException("ODO trả xe lái thử không được nhỏ hơn ODO lúc xuất xe.");
                 b.Status = "Completed";
-                b.EndOdoKm = dto?.OdoKm ?? (b.StartOdoKm ?? 0) + 12;
-                b.FeedbackRating = dto?.FeedbackRating ?? 5;
+                b.EndOdoKm = dto?.OdoKm;
+                b.FeedbackRating = dto?.FeedbackRating;
                 if (!string.IsNullOrWhiteSpace(dto?.Note)) b.Note = dto.Note.Trim();
                 if (veh != null)
                 {
@@ -1704,6 +1726,7 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         if (item is null) return null;
         var now = DateTime.Now;
         var act = action.Trim().ToLowerInvariant();
+        if (item.Status is "Sent" or "Cancelled") return null; // không gửi hoặc hủy lần hai
         if (act == "cancel")
         {
             item.Status = "Cancelled";
