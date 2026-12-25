@@ -1079,7 +1079,7 @@ public static class NoShowWaitlistEndpoints
 {
     public static IEndpointRouteBuilder MapNoShowWaitlistEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/v1/noshow-waitlist")
+        var group = app.MapGroup("/api/v1/noshow-waitlist").AddEndpointFilter(MiniBooking.Services.SessionTenant.HomeOnly)
             .WithTags("No-Show Recovery & Waitlist Auto-Fill")
             .RequireAuthorization();
 
