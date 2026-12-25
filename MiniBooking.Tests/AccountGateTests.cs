@@ -54,7 +54,7 @@ public class AccountGateTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(null, read)).StatusCode);
         foreach (var who in new[] { "User|CHUA-GAN", "Admin|chua-gan", "service|", "VaiLa|ACME", "|ACME" })
         {
-            foreach (var res in new[] { await Call(who, read), await Call(who, write, body) })
+            foreach (var res in new[] { await Call(who, read), await Call(who, write, body), await Call(who, "/api/v1/copilot/chat", "{\"message\":\"xin chào\"}") })
             {
                 Assert.True(res.StatusCode == HttpStatusCode.Forbidden, $"{who}: {res.StatusCode}");
                 Assert.Contains("nhờ quản trị cấp quyền", System.Text.RegularExpressions.Regex.Unescape(await res.Content.ReadAsStringAsync()));

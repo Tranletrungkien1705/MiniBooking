@@ -8,13 +8,16 @@ public static class AccountGate
 {
     public const string Message = "Tài khoản chưa được gán tổ chức, nhờ quản trị cấp quyền.";
 
-    // Vai của MiniSSO, rồi vai riêng của app này. Thêm vai mới thì thêm ở đây.
+    // Vai của MiniSSO và tên tiếng Việt, rồi vai riêng của app này. Thêm vai mới thì thêm ở đây.
     private static readonly HashSet<string> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         "admin", "superadmin", "systemtenantadmin", "networkadmin", "companyadmin", "manager", "director", "hr", "sales", "accountant", "warehouse", "kho", "dropshipmanager", "dealer", "user",
-        "tongdai", "callcenter", "letan", "reception", "serviceadvisor", "dispatcher"
+        "quản trị", "quản trị viên", "quản lý", "giám đốc", "kế toán", "kế toán trưởng", "nhân viên", "kinh doanh", "thủ kho",
+        "tongdai", "callcenter", "letan", "reception", "serviceadvisor", "dispatcher", "tổng đài", "lễ tân", "cố vấn dịch vụ"
     };
     private static readonly string[] Open = ["/api/auth", "/api/v1/auth", "/api/v1/consent", "/api/whoami", "/api/me"];
+    // Tự kiểm phiên bên trong hoặc chưa khai báo quyền: chặn ngay tại đây.
+    private static readonly string[] SelfChecked = ["/api/v1/copilot/chat", "/api/v1/copilot/confirm", "/api/v1/copilot/cancel"];
 
     public static bool IsBlocked(ClaimsPrincipal user) => user.Identity?.IsAuthenticated == true
         && (user.Claims.Any(c => c.Type == "tenant" && c.Value.Equals("CHUA-GAN", StringComparison.OrdinalIgnoreCase))
@@ -23,12 +26,20 @@ public static class AccountGate
 
     public static async Task InvokeAsync(HttpContext ctx, RequestDelegate next)
     {
-        if (ctx.Request.Path.StartsWithSegments("/api") && !Open.Any(p => ctx.Request.Path.StartsWithSegments(p))
-            && IsBlocked(ctx.User) && !await IsPublicAsync(ctx))
+        bool In(string[] paths) => paths.Any(p => ctx.Request.Path.StartsWithSegments(p));
+        if (IsBlocked(ctx.User) && !In(Open))
         {
-            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await ctx.Response.WriteAsJsonAsync(new { error = Message });
-            return;
+            if (In(SelfChecked) || !await IsPublicAsync(ctx))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsJsonAsync(new { error = Message });
+                return;
+            }
+            // Trang công khai vẫn mở, nhưng tài khoản bị khóa chỉ là khách: bỏ phiên để phía sau không đọc được vai hay tổ chức.
+            ctx.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ctx.Request.Headers.Remove("Authorization");
+            ctx.Request.Headers.Cookie = string.Join("; ", ctx.Request.Headers.Cookie.ToString()
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(c => !c.StartsWith("vc_access_token=")));
         }
         await next(ctx);
     }
@@ -38,6 +49,7 @@ public static class AccountGate
     {
         if (ctx.GetEndpoint()?.Metadata is not { } meta || meta.GetMetadata<IAllowAnonymous>() is not null) return true;
         return meta.GetMetadata<IAuthorizeData>() is null
-            && await ctx.RequestServices.GetRequiredService<IAuthorizationPolicyProvider>().GetFallbackPolicyAsync() is null;
+            && (!ctx.Request.Path.StartsWithSegments("/api")
+                || await ctx.RequestServices.GetRequiredService<IAuthorizationPolicyProvider>().GetFallbackPolicyAsync() is null);
     }
 }
