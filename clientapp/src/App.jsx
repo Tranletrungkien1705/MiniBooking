@@ -87,6 +87,10 @@ const NAV_GROUPS = [
   }
 ];
 
+function DispatchToolbar({ fold, children }) {
+  return fold ? <details className="dr-page-tools"><summary>Xuất và điều hướng</summary>{children}</details> : children;
+}
+
 function AppInner() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -323,7 +327,7 @@ function AppInner() {
   }
 
   return (
-    <div className="vsky-shell mb-shell-root">
+    <div className={location.pathname === '/dispatch' ? "vsky-shell mb-shell-root dr-shell" : "vsky-shell mb-shell-root"}>
       <VinaRowDetailHost />
       <VinaSkyTopbar
         brandName="MiniBooking"
@@ -362,7 +366,7 @@ function AppInner() {
             <span>›</span>
             <strong>{currentNavItem.label}</strong>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <DispatchToolbar fold={location.pathname === '/dispatch'}><div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {canExcel && (
               <button type="button" className="btn xs ghost" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentNavItem.label}`}>
                 <Icon name="excel" size={13} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
@@ -375,7 +379,7 @@ function AppInner() {
             )}
             <button type="button" className="btn xs ghost" onClick={() => navigate('/dispatch')}>Lịch Khoang &amp; Kỹ thuật viên</button>
             <button type="button" className="btn xs ghost" onClick={() => navigate('/portal')}>Cổng Khách hàng</button>
-          </div>
+          </div></DispatchToolbar>
         </div>
 
         <div className="content-body">

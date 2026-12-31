@@ -34,6 +34,8 @@ export async function api(path, opts = {}) {
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(path, {
     method: opts.method || 'GET',
+    ...(opts.cache === 'no-store' ? { cache: 'no-store' } : {}),
+    ...(opts.noReplay === true ? { _vcRefreshRetried: true, redirect: 'error' } : {}),
     credentials: 'same-origin',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
@@ -41,13 +43,19 @@ export async function api(path, opts = {}) {
 
   if (res.status === 401 && !opts.public) {
     if (onAuthRequiredHandler) onAuthRequiredHandler('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
-    throw new Error('AUTH_REQUIRED');
+    const error = new Error('AUTH_REQUIRED');
+    if (opts.noReplay === true) error.httpStatus = 401;
+    throw error;
   }
 
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
-  if (!res.ok) throw new Error(data?.error || data?.message || `Lỗi HTTP ${res.status}`);
+  if (!res.ok) {
+    const error = new Error(data?.error || data?.message || `Lỗi HTTP ${res.status}`);
+    if (opts.noReplay === true) error.httpStatus = res.status;
+    throw error;
+  }
   return data;
 }
 
