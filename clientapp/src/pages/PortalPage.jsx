@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, fmtDT, fmtMoney } from '../api';
 import { StatePipeline, StatusBadge } from '../components/UiKit';
+import { PUBLIC_LOOKUP_DENIED, publicLookupIntent, acceptsPublicLookup, createPublicLookupOwner } from './portalLookupIntent.mjs';
+import './portal-lookup.css';
 
 export default function PortalPage({ onToast }) {
   const [catalog, setCatalog] = useState({ dealers: [], services: [] });
@@ -14,9 +16,23 @@ export default function PortalPage({ onToast }) {
   });
   const [bookedResult, setBookedResult] = useState(null);
 
-  const [lookupCode, setLookupCode] = useState('');
-  const [phoneLast4, setPhoneLast4] = useState('');
+  const [lookupCode, setLookupCodeValue] = useState('');
+  const [phoneLast4, setPhoneLast4Value] = useState('');
   const [lookupResult, setLookupResult] = useState(null);
+  const [lookupState, setLookupState] = useState('idle');
+  const lookupOwner = useRef(null);
+  if (!lookupOwner.current) lookupOwner.current = createPublicLookupOwner();
+
+  // Invalidate synchronously on both user edits and the existing booking receipt's
+  // lookup-field setters. Do not change booking submission or availability semantics.
+  const resetLookup = () => {
+    lookupOwner.current.invalidate();
+    setLookupResult(null);
+    setLookupState('idle');
+  };
+  const setLookupCode = (value) => { resetLookup(); setLookupCodeValue(typeof value === 'string' ? value : ''); };
+  const setPhoneLast4 = (value) => { resetLookup(); setPhoneLast4Value(typeof value === 'string' ? value : ''); };
+  useEffect(() => () => lookupOwner.current.invalidate(), []);
 
   useEffect(() => {
     api('/api/v1/public/catalog', { public: true })
@@ -45,17 +61,25 @@ export default function PortalPage({ onToast }) {
     }
   };
 
+  const lookupIntent = publicLookupIntent(lookupCode, phoneLast4);
   const doLookup = async (e) => {
     e.preventDefault();
-    if (!lookupCode.trim()) return;
+    const intent = publicLookupIntent(lookupCode, phoneLast4);
+    const owner = lookupOwner.current;
+    const ticket = owner.begin();
+    setLookupResult(null);
+    if (!intent) { setLookupState('invalid'); return; }
+    setLookupState('loading');
     try {
-      const qs = phoneLast4 ? `?phoneLast4=${encodeURIComponent(phoneLast4)}` : '';
-      const res = await api(`/api/book/${encodeURIComponent(lookupCode.trim())}${qs}`, { public: true });
+      const qs = '?phoneLast4=' + encodeURIComponent(intent.phoneLast4);
+      const res = await api('/api/book/' + encodeURIComponent(intent.code) + qs, { public: true, cache: 'no-store', noReplay: true });
+      if (!owner.isCurrent(ticket)) return;
+      if (!acceptsPublicLookup(intent, res)) { setLookupState('unverified'); return; }
       setLookupResult(res);
-      if (res.verified === false) onToast(false, res.error);
-    } catch (err) {
-      setLookupResult(null);
-      onToast(false, 'Không tìm thấy mã lịch hẹn này.');
+      setLookupState('ready');
+    } catch {
+      if (!owner.isCurrent(ticket)) return;
+      setLookupState('unverified');
     }
   };
 
@@ -135,27 +159,31 @@ export default function PortalPage({ onToast }) {
         )}
       </div>
 
-      <div className="card">
+      <div className="card portal-lookup-card">
         <div className="card-header">
           <div>
             <h3 className="card-title">Tra cứu Trạng thái Lịch hẹn</h3>
             <div className="muted">Bảo mật theo NĐ 13/2023: nhập mã hẹn + 4 số cuối SĐT</div>
           </div>
         </div>
-        <form onSubmit={doLookup} className="filter-bar">
+        <form onSubmit={doLookup} className="filter-bar portal-lookup-form">
           <div className="f-item">
-            <label>Mã lịch hẹn *</label>
-            <input required value={lookupCode} onChange={(e) => setLookupCode(e.target.value)} placeholder="VD: AP26030101" />
+            <label htmlFor="portal-lookup-code">Mã lịch hẹn *</label>
+            <input id="portal-lookup-code" required autoComplete="off" value={lookupCode} onChange={(e) => setLookupCode(e.target.value)} placeholder="Nhập mã lịch hẹn" />
           </div>
           <div className="f-item">
-            <label>4 số cuối SĐT</label>
-            <input maxLength={4} value={phoneLast4} onChange={(e) => setPhoneLast4(e.target.value)} placeholder="2233" />
+            <label htmlFor="portal-lookup-phone">4 số cuối SĐT *</label>
+            <input id="portal-lookup-phone" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" value={phoneLast4} onChange={(e) => setPhoneLast4(e.target.value)} placeholder="4 chữ số" />
           </div>
-          <button type="submit" className="btn sm">Tra cứu</button>
+          <button type="submit" className="btn sm portal-lookup-submit" disabled={!lookupIntent || lookupState === 'loading'}>Tra cứu</button>
         </form>
 
-        {lookupResult && lookupResult.verified !== false && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {lookupState === 'loading' && <div className="portal-lookup-state" role="status">Đang xác minh lịch hẹn…</div>}
+        {lookupState === 'invalid' && <div className="portal-lookup-state" role="alert">Nhập mã lịch hẹn và đúng 4 số cuối điện thoại.</div>}
+        {lookupState === 'unverified' && <div className="portal-lookup-state" role="alert">{PUBLIC_LOOKUP_DENIED}</div>}
+
+        {lookupResult && lookupState === 'ready' && lookupResult.verified === true && (
+          <div className="portal-lookup-result" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong className="mono" style={{ fontSize: 16 }}>{lookupResult.code}</strong>
               <StatusBadge status={lookupResult.status} />

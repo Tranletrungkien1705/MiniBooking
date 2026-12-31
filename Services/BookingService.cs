@@ -294,25 +294,48 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
 
     public async Task<object?> StatusAsync(string code, string? phoneLast4 = null)
     {
-        code = code.Trim().ToUpperInvariant();
-        var a = await db.Appointments.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Code == code);
-        if (a is null) return null;
+        // Public status is only disclosed after exact lookup proof. Every unsuccessful
+        // request returns the same two fields, including missing and ambiguous codes.
+        var denied = new { verified = false, error = "Không thể xác minh mã lịch hẹn và 4 số cuối điện thoại." };
+        if (string.IsNullOrWhiteSpace(code) || phoneLast4 is null || phoneLast4.Length != 4 ||
+            phoneLast4.Any(ch => ch < '0' || ch > '9'))
+            return denied;
 
-        // Bắt đủ 4 số, nếu không người lạ dò được từng số một.
-        if (!string.IsNullOrWhiteSpace(phoneLast4) && (phoneLast4.Trim().Length != 4 || !a.Phone.EndsWith(phoneLast4.Trim(), StringComparison.Ordinal)))
-            return new { a.Code, verified = false, error = "4 số cuối điện thoại không khớp." };
+        // Printed booking codes are visible ASCII: trim only ASCII spaces at the edges.
+        // Do not widen access to noncanonical imported records or depend on DB/OS locale.
+        var trimmed = code.Trim(' ');
+        if (trimmed.Length == 0 || trimmed.Any(ch => ch < '!' || ch > '~')) return denied;
+        var normalized = trimmed.ToUpperInvariant();
+        // Appointment codes are unique per Org, not globally. Include ASCII case/space
+        // aliases in duplicate detection using explicit replacements, not locale UPPER.
+        // Never disambiguate duplicates by phone suffix or disclose noncanonical rows.
+        var matches = await db.Appointments.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.Code.Trim(' ')
+                .Replace("a", "A").Replace("b", "B").Replace("c", "C")
+                .Replace("d", "D").Replace("e", "E").Replace("f", "F")
+                .Replace("g", "G").Replace("h", "H").Replace("i", "I")
+                .Replace("j", "J").Replace("k", "K").Replace("l", "L")
+                .Replace("m", "M").Replace("n", "N").Replace("o", "O")
+                .Replace("p", "P").Replace("q", "Q").Replace("r", "R")
+                .Replace("s", "S").Replace("t", "T").Replace("u", "U")
+                .Replace("v", "V").Replace("w", "W").Replace("x", "X")
+                .Replace("y", "Y").Replace("z", "Z") == normalized)
+            .Take(2).ToListAsync();
+        if (matches.Count != 1) return denied;
 
-        // Chưa xác minh 4 số cuối thì không lộ tên và biển số cho người chỉ đoán được mã.
-        var verified = !string.IsNullOrWhiteSpace(phoneLast4) && phoneLast4.Trim().Length == 4;
-        static string? Mask(string? v) => string.IsNullOrWhiteSpace(v) ? v : v.Trim()[..1] + "***";
-        var maskedPhone = a.Phone.Length >= 4 ? new string('*', Math.Max(0, a.Phone.Length - 4)) + a.Phone[^4..] : "****";
+        var a = matches[0];
+        if (!string.Equals(a.Code, normalized, StringComparison.Ordinal) ||
+            string.IsNullOrEmpty(a.Phone) || !a.Phone.EndsWith(phoneLast4, StringComparison.Ordinal))
+            return denied;
+
+        var maskedPhone = new string('*', a.Phone.Length - 4) + a.Phone[^4..];
         return new
         {
             a.Code,
-            verified,
-            CustomerName = verified ? a.CustomerName : Mask(a.CustomerName),
-            phoneMasked = verified ? maskedPhone : "****",
-            Plate = verified ? a.Plate : Mask(a.Plate),
+            verified = true,
+            a.CustomerName,
+            phoneMasked = maskedPhone,
+            a.Plate,
             a.ServiceType,
             a.PreferredAt,
             plannedEndAt = PlannedEnd(a),

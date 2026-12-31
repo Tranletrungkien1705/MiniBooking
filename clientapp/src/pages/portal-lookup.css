@@ -1,0 +1,31 @@
+/* Only the customer status read workflow, not booking submit or availability. */
+.portal-lookup-card { min-width: 0; }
+.portal-lookup-card .portal-lookup-form { flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.portal-lookup-card .portal-lookup-form .f-item { flex: 1 1 150px; min-width: 0; max-width: 100%; }
+.portal-lookup-card .portal-lookup-form .f-item input {
+  width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font-size: 16px;
+}
+.portal-lookup-card .portal-lookup-form .portal-lookup-submit {
+  min-width: 44px; min-height: 44px; max-width: 100%; white-space: normal;
+  transform: none !important;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+.portal-lookup-card .portal-lookup-form .portal-lookup-submit:focus-visible,
+.portal-lookup-card .portal-lookup-form input:focus-visible {
+  outline: 3px solid #285e9e; outline-offset: 2px;
+}
+.portal-lookup-card .portal-lookup-state {
+  margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 9px; background: #f8fafc; color: #34465d; line-height: 1.45; overflow-wrap: anywhere;
+}
+.portal-lookup-card .portal-lookup-state[role="alert"] {
+  background: #fff5f3; border-color: #e8b5ab; color: #9b3528;
+}
+.portal-lookup-card .portal-lookup-result { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 580px) {
+  .portal-lookup-card .portal-lookup-form .f-item { flex: 1 1 100%; }
+  .portal-lookup-card .portal-lookup-form .portal-lookup-submit { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-lookup-card .portal-lookup-form .portal-lookup-submit { transition: none !important; }
+}

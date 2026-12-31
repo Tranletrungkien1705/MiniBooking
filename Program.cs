@@ -205,8 +205,9 @@ api.MapPost("/api/book", async (BookDto dto, IBookingService svc) =>
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).AllowAnonymous();
 
-api.MapGet("/api/book/{code}", async (string code, string? phoneLast4, IBookingService svc) =>
+api.MapGet("/api/book/{code}", async (string code, string? phoneLast4, IBookingService svc, HttpContext http) =>
 {
+    http.Response.Headers.CacheControl = "private, no-store";
     var r = await svc.StatusAsync(code, phoneLast4);
     return r is null ? Results.NotFound(new { code, found = false }) : Results.Ok(r);
 }).AllowAnonymous();
