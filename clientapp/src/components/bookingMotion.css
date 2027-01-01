@@ -105,3 +105,10 @@ html body .mb-motion-root[data-suite-motion-root] .mb-subbar .breadcrumb {
     hide rule inside its closed shadow without exposing contents. */
  html body .mb-motion-root[data-suite-motion-root] .vc-copilot-fab {display:none!important;}
 }
+
+/* Full session stage uses its own existing boot colors, not the inline paper tokens. */
+.mb-pending.suite-wait--full {
+  --suite-muted:var(--suite-boot-muted);
+  --suite-wait-track:var(--suite-boot-rim);
+  --suite-wait-accent:var(--suite-boot-accent);
+}
