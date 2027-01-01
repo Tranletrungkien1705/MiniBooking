@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchSession, logoutSso, setAuthRequiredHandler } from './api';
 import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from './components/BookingModals';
@@ -31,6 +31,25 @@ import RecallDetailPage from './pages/RecallDetailPage';
 import NotificationsQueuePage from './pages/NotificationsQueuePage';
 import NoShowWaitlistPage from './pages/NoShowWaitlistPage';
 import RoutingFormsPage from './pages/RoutingFormsPage';
+
+/* Approved MiniSSO CalendarDays glyph (Lucide exact geometry; scaled to chrome).
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+*/
+const bookingBrandGlyph = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/></svg>;
 
 const TIER_1 = 'Tiếp nhận lịch hẹn';
 const TIER_2 = 'Nhắc hẹn & Theo dõi';
@@ -101,6 +120,9 @@ function AppInner() {
   const [ssoError, setSsoError] = useState('');
   const [toasts, setToasts] = useState([]);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [assistantRequest, setAssistantRequest] = useState(0);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantLauncherRef = useRef(null);
   const [exportBusy, setExportBusy] = useState('');
 
   const [newBookingPrefill, setNewBookingPrefill] = useState(null);
@@ -332,6 +354,7 @@ function AppInner() {
         brandName="MiniBooking"
         brandSub=""
         brandMark="MB"
+        brandIcon={bookingBrandGlyph}
         onBrandClick={() => navigate('/')}
         groups={topbarGroups}
         activePath={location.pathname}
@@ -344,14 +367,22 @@ function AppInner() {
             <button
               type="button"
               className="mb-top-btn mb-account-btn"
+              title={accountLabel}
+              aria-label={accountLabel}
               onClick={() => (session.authenticated ? setAccountModalOpen(true) : startSsoLogin())}
             >
-              {accountLabel}
+              <span className="mb-account-label">{accountLabel}</span>
+              {!isPublicPortal && <svg className="mb-mobile-account-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg>}
             </button>
             {session.authenticated && (
-              <button type="button" className="mb-top-btn mb-logout-btn" onClick={handleLogout} title="Đăng xuất">
+              <button type="button" className="mb-top-btn mb-logout-btn" onClick={handleLogout} title="Đăng xuất" aria-label="Đăng xuất SSO">
                 <Icon name="logout" size={15} />
                 <span className="mb-btn-label">Đăng xuất</span>
+              </button>
+            )}
+            {!isPublicPortal && (
+              <button type="button" ref={assistantLauncherRef} className="mb-top-btn mb-inline-copilot" aria-label="Mở BookingCopilot" title="Mở BookingCopilot" aria-expanded={assistantOpen} onClick={() => setAssistantRequest((n) => n + 1)}>
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z"/></svg>
               </button>
             )}
           </>
@@ -503,6 +534,7 @@ function AppInner() {
       )}
 
       <VinaCopilotDrawer
+        inlinePhoneLauncher={!isPublicPortal ? { requestId: assistantRequest, focusRef: assistantLauncherRef, onOpenChange: setAssistantOpen } : null}
         botName="BookingCopilot"
         providerLabel="Gemini 3.5 Flash"
         roleLabel={session.roles?.length ? session.roles.join(', ') : 'Tổng đài · Lễ tân xưởng · Sales'}

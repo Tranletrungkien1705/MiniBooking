@@ -71,3 +71,37 @@ html body .mb-motion-root[data-suite-motion-root] .mb-subbar .breadcrumb {
 @media (max-width:900px), (pointer:coarse) {
  html:has(.mb-motion-root) body > .vefx-popover-backdrop :is(.vefx-trigger-btn,.vefx-close-btn,.vefx-preset-item) {min-height:44px!important;min-width:44px;touch-action:manipulation;}
 }
+
+/* Phone chrome reuses the same account/logout buttons. No duplicate actions
+   or changes to authentication. The inline assistant opens the existing drawer. */
+.mb-mobile-account-icon,.mb-inline-copilot {display:none!important;}
+.mb-account-label { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(max-width:640px) {
+ html body .mb-motion-root[data-suite-motion-root] > .vsky-topbar {position:sticky;grid-template-columns:minmax(0,1fr);gap:3px;}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-left {
+   width:100%; box-sizing:border-box; padding-inline-end:100px; min-height:44px;
+ }
+ html body .mb-motion-root[data-suite-motion-root] .vsky-brand-cluster {flex:1 1 auto;min-width:0;width:100%;}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-brand {min-width:0;overflow:hidden;}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-brand-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right {position:static;gap:3px 5px;min-height:44px;}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right :is(.mb-account-btn,.mb-logout-btn) {
+   position:absolute; top:4px; width:44px; min-width:44px; max-width:44px; height:44px; min-height:44px;
+   margin:0; padding:0; justify-content:center; align-items:center; display:inline-flex;
+ }
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right .mb-account-btn {right:calc(max(10px,env(safe-area-inset-right)) + 48px);}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right .mb-logout-btn {right:max(10px,env(safe-area-inset-right));}
+ html body .mb-motion-root[data-suite-motion-root] .mb-account-label,
+ html body .mb-motion-root[data-suite-motion-root] .mb-logout-btn .mb-btn-label {display:none;}
+ html body .mb-motion-root[data-suite-motion-root] .mb-mobile-account-icon {display:inline!important; flex:none;}
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right .mb-inline-copilot {
+   display:inline-flex!important;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+   flex:0 0 44px;justify-content:center;align-items:center;
+ }
+ html body .mb-motion-root[data-suite-motion-root] .mb-inline-copilot[aria-expanded="true"] {
+   background:var(--suite-hover);border-color:var(--suite-focus);
+ }
+ /* Non-shadow fallback only; the existing drawer opt-in supplies the identical
+    hide rule inside its closed shadow without exposing contents. */
+ html body .mb-motion-root[data-suite-motion-root] .vc-copilot-fab {display:none!important;}
+}
