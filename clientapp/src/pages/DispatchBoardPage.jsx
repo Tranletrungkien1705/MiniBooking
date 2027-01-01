@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, exportTable, fmtTime } from '../api';
 import SlaAutomationDrawer from '../components/SlaAutomationDrawer';
 import { Icon, Modal, StatusBadge } from '../components/UiKit';
+import { BookingPending } from '../components/bookingMotion.jsx';
 import { useVinaPageExport, VinaSavedViewsBar } from '../vinacore-ui';
 
 import DispatchTimeRail, {hourLabel} from './DispatchTimeRail';
@@ -134,7 +135,7 @@ export default function DispatchBoardPage({ onOpenNew, onOpenDetail, onOpenActio
         <label>Chi nhánh<select ref={dealerControl} aria-label="Chi nhánh" value={dealer} onChange={e=>setDealer(e.target.value)}><option value="">Tất cả chi nhánh</option><option value="VN001">VN001 · Cầu Giấy</option><option value="VN002">VN002 · Long Biên</option><option value="VN003">VN003 · Quận 7</option></select></label>
         <details className="dr-views"><summary>Chế độ xem đã lưu</summary><VinaSavedViewsBar appCode="minibooking" screenKey="dispatch_board" apiBaseUrl="/api/v1/saved-views" currentFilters={savedViewFilters} defaultViews={builtInViews} onApplyView={applySavedView} onResetFilters={resetSavedView}/></details>
       </div>
-      {phase!=='ready'&&<div className="dr-state" role="status"><Icon name={phase==='pending'?'clock':'bell'}/><span>{phase==='invalid'?'Chọn ngày làm việc.':phase==='error'?'Chưa tải được bảng điều phối.':board?'Đang cập nhật. Tạm khóa thao tác trên số liệu cũ.':'Đang tải lịch xưởng…'}{phase==='error'&&board?' Bảng dưới là số liệu lần trước.':''}</span>{phase==='error'&&<button type="button" onClick={load}>Thử lại</button>}</div>}
+      {phase!=='ready'&&<div className="dr-state" role="status">{phase==='pending'?<BookingPending compact announce={false} label={board?'Đang cập nhật. Tạm khóa thao tác trên số liệu cũ.':'Đang tải lịch xưởng…'}/>:<><Icon name="bell"/><span>{phase==='invalid'?'Chọn ngày làm việc.':'Chưa tải được bảng điều phối.'}{phase==='error'&&board?' Bảng dưới là số liệu lần trước.':''}</span></>}{phase==='error'&&<button type="button" onClick={load}>Thử lại</button>}</div>}
       {breakdownHeld&&!posting&&<div className="dr-state" role="status"><Icon name="bell"/><span>Chưa xác định kết quả xử lý sự cố. Tạm khóa gửi lại trong tab này; bảng cập nhật chỉ để đối soát.</span><button type="button" onClick={load}>Kiểm tra bảng</button></div>}
       {board&&<><DispatchTimeRail board={board} date={date} mode={viewMode} setMode={setViewMode} hour={hour} setHour={setHour} disabled={!ready} onDetail={onOpenDetail} onNew={onOpenNew} onResource={openResource}/>
       <DispatchLowerTables board={board} date={date} ready={ready} onResource={openResource} onOpenAction={onOpenAction}/>

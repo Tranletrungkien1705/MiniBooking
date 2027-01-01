@@ -1,0 +1,73 @@
+/* Workshop steel / brass: shell stays separate from the customer booking form. */
+.mb-motion-root[data-suite-motion-root], .mb-pending {
+  --suite-chrome:#172c44; --suite-hover:#24435f; --suite-chrome-ink:#f5f9fc;
+  --suite-rim:#657d93; --suite-focus:#ffdc99; --suite-focus-light:#255a93;
+  --suite-press:#c8aa76; --suite-sheen:rgba(255,217,148,.20);
+  --suite-action-sheen:rgba(113,170,216,.24); --suite-paper:#f1f5f8;
+  --suite-ink:#172c44; --suite-muted:#435971; --suite-line:#d0dbe4;
+  --suite-wait-track:#d0dbe4; --suite-wait-accent:#2a649a;
+  --suite-boot-background:linear-gradient(120deg,#101d2a,#172f48 74%);
+  --suite-boot-ink:#f5f9fc; --suite-boot-rim:#859eb3;
+  --suite-boot-accent:#ebc583; --suite-boot-muted:#dce6ed;
+}
+html body .mb-motion-root[data-suite-motion-root] > .vsky-topbar {
+  min-width:0; border-bottom:1px solid var(--suite-rim);
+}
+html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right .mb-top-btn {
+  color:var(--suite-chrome-ink); background:#233d56; border-color:#7890a5;
+  min-height:36px; box-shadow:none;
+}
+html body .mb-motion-root[data-suite-motion-root] .vsky-topbar-right .mb-top-btn:is(:hover,:focus-visible) {
+  background:var(--suite-hover); color:var(--suite-chrome-ink); border-color:var(--suite-focus);
+}
+html body .mb-motion-root[data-suite-motion-root] .mb-subbar {
+  border-radius:10px; border-color:#d0dbe4;
+  box-shadow:0 2px 8px #172c440b;
+}
+html body .mb-motion-root[data-suite-motion-root] .mb-subbar .breadcrumb {
+  min-width:0; flex-wrap:wrap; overflow-wrap:anywhere;
+}
+.mb-motion-root .mb-appointments .card-header { border-color:#d0dbe4; }
+.mb-motion-root .mb-appointments .filter-bar { margin-block-end:14px; }
+.mb-motion-root .mb-appointments .mb-pending { min-height:92px; border:none; padding:12px; }
+.mb-motion-root .dr-state .mb-pending { min-height:52px; width:100%; background:transparent; padding:0; place-items:start; }
+.mb-motion-root .dr-state .mb-pending .suite-wait__mark { width:42px; }
+.mb-motion-root .dr-state .mb-pending .suite-wait__copy p { margin:0; }
+.mb-motion-root .mb-appointments .mb-pending .suite-wait__copy p { margin:0; }
+.mb-motion-root .mb-appointments .table-wrap[aria-busy="true"] { box-shadow:inset 0 2px 0 #2a649a; }
+.mb-motion-root :is(.mbd-command,.mbd-primary,.mbd-hour,.dr-command,.dr-primary,.dr-hour,.mb-subbar button,.mb-appointments .btn):focus-visible {
+  outline:2px solid var(--suite-focus-light); outline-offset:3px;
+}
+.mb-motion-root :is(.mbd-command,.mbd-primary,.mbd-hour,.dr-command,.dr-primary,.dr-hour,.mb-subbar button,.mb-appointments .btn):not(:disabled):active {
+  box-shadow:inset 0 0 0 2px var(--suite-press);
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+ .mb-motion-root[data-booking-motion="on"] :is(.mbd-command,.mbd-primary:not(.mbd-material),.mbd-hour,.dr-command,.dr-primary,.dr-hour,.mb-subbar button,.mb-appointments .btn):not(:disabled):not([aria-disabled="true"]):hover {
+   background-image:radial-gradient(ellipse 108px 54px at var(--suite-x,50%) var(--suite-y,50%),var(--suite-action-sheen),transparent);
+ }
+}
+.mb-motion-root[data-booking-motion="off"] :is(.mbd-feed-state i,.mbd-ghost i,.mbd-lens-travel,.mbd-meter b,.mbd-sheet,.mbd-inspector,.mbd-command,.mbd-primary,.mbd-hour,.dr-command,.dr-primary,.dr-hour,.mb-subbar button,.mb-appointments .btn) {
+ animation:none !important; transition:none !important;
+}
+.mb-motion-root[data-booking-motion="off"] .mbd-ghost i::after {animation:none!important;}
+@media (max-width:900px), (pointer:coarse) {
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar :is(.mb-top-btn,.vsky-dd-item) { min-height:44px; }
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar .mb-account-btn {
+   max-width:min(148px,38vw);min-width:44px;flex:0 1 auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+ }
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar .vefx-trigger-btn { display:inline-flex !important;min-height:44px; }
+ html body .mb-motion-root[data-suite-motion-root] .vsky-topbar .vsky-brand-name { display:inline!important; }
+ .mb-motion-root :is(.mbd-command,.mbd-primary,.mbd-hour,.dr-command,.dr-primary,.dr-hour,.mb-subbar button,.mb-appointments .btn) { min-height:44px; touch-action:manipulation; }
+ .mb-motion-root .mb-appointments .filter-bar :is(input,select) {min-height:44px}
+}
+@media (prefers-reduced-motion:reduce) {
+ .mb-motion-root :is(.mbd-feed-state i,.mbd-ghost i,.mbd-lens-travel,.mbd-meter b,.mbd-sheet,.mbd-inspector,.mbd-command,.mbd-primary,.mbd-hour,.dr-command,.dr-primary,.dr-hour,.mb-subbar button,.mb-appointments .btn) { animation:none!important; transition:none!important; }
+ .mb-motion-root .mbd-ghost i::after {animation:none!important;}
+}
+
+.mb-motion-root[data-booking-motion="off"] .dashboard-workspace .mbd-material {background-image:none!important;}
+.mb-motion-root[data-booking-motion="off"] .dashboard-workspace .mbd-wave {display:none!important;}
+
+@media (max-width:900px), (pointer:coarse) {
+ html:has(.mb-motion-root) body > .vefx-popover-backdrop :is(.vefx-trigger-btn,.vefx-close-btn,.vefx-preset-item) {min-height:44px!important;min-width:44px;touch-action:manipulation;}
+}

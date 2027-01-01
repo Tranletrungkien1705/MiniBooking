@@ -5,6 +5,7 @@ import SlaAutomationDrawer from '../components/SlaAutomationDrawer';
 import DuplicateMergeModal, { DuplicateScannerBanner } from '../components/DuplicateMergeModal';
 import { Icon, PaginationBar, StatusBadge } from '../components/UiKit';
 import { useVinaPageExport, VinaSavedViewsBar } from '../vinacore-ui';
+import { BookingPending } from '../components/bookingMotion.jsx';
 
 export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction, onToast, refreshKey }) {
   const [searchParams] = useSearchParams();
@@ -126,7 +127,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
   );
 
   return (
-    <div className="card">
+    <div className="card mb-appointments">
       <div className="card-header">
         <div>
           <h3 className="card-title">Quản lý Lịch hẹn &amp; Máy trạng thái 8 bước (Appointment-to-Bay)</h3>
@@ -205,7 +206,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
         <button type="button" className="btn sm" onClick={() => { setPage(1); load(); }}>Tìm kiếm</button>
       </div>
 
-      <div className="table-wrap" data-no-row-detail="true">
+      <div className="table-wrap" data-no-row-detail="true" aria-busy={loading}>
         <table>
           <thead>
             <tr>
@@ -222,7 +223,7 @@ export default function AppointmentsPage({ onOpenNew, onOpenDetail, onOpenAction
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={10} className="muted">Đang tải danh sách...</td></tr>}
+            {loading && <tr><td colSpan={10}><BookingPending compact label="Đang tải danh sách lịch hẹn…" /></td></tr>}
             {!loading && data.items.length === 0 && <tr><td colSpan={10} className="muted">Không có lịch hẹn nào khớp bộ lọc.</td></tr>}
             {data.items.map((a) => (
               <tr key={a.code} data-no-row-detail="true" onClick={() => onOpenDetail(a.code)} style={{ cursor: 'pointer' }}>

@@ -4,6 +4,7 @@ import { api, getApiKey, fmtDT, fmtMoney, APPT_STATUS_META } from '../api';
 import { Icon, PaginationBar } from '../components/UiKit';
 import { useVinaPageExport } from '../vinacore-ui';
 import './dashboard-workspace.css';
+import { suiteMotionSnapshot, useSuiteMotionPolicy } from '../components/suiteMotion.jsx';
 
 const HOURS = Array.from({length:10},(_,i)=>i+8);
 const GONE = ['Cancelled','NoShow','Rescheduled'];
@@ -105,12 +106,12 @@ function useFeed(url,refreshKey,valid,owner) {
 // C dispatch stylesheet or modify global listeners/animation state.
 const materialMotion={
   onPointerMove:e=>{
-    if(document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(e.pointerType==='touch'||!(suiteMotionSnapshot()&2)||!window.matchMedia('(hover: hover) and (pointer: fine)').matches)return;
     const el=e.currentTarget,r=el.getBoundingClientRect();
     el.style.setProperty('--mbd-px',(e.clientX-r.left)+'px');el.style.setProperty('--mbd-py',(e.clientY-r.top)+'px');
   },
   onPointerDown:e=>{
-    if(e.button!==0||document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(e.button!==0||!(suiteMotionSnapshot()&2))return;
     const el=e.currentTarget,r=el.getBoundingClientRect(),wave=el.querySelector(':scope > .mbd-wave');
     if(!wave?.animate)return;
     el.style.setProperty('--mbd-px',(e.clientX-r.left)+'px');el.style.setProperty('--mbd-py',(e.clientY-r.top)+'px');
@@ -228,6 +229,12 @@ function Inspector({item,onClose,onDetail,onAction,dialog,source}){
 
 export default function DashboardPage({onOpenNew,onOpenDetail,onOpenAction,refreshKey}){
   const nav=useNavigate(),owner=useDashboardOwner();
+  const motionRoot=useRef(null),motionPolicy=useSuiteMotionPolicy();
+  useEffect(()=>{
+    const stop=()=>motionRoot.current?.querySelectorAll('.mbd-wave').forEach(w=>w.getAnimations?.().forEach(a=>a.cancel()));
+    if(!(motionPolicy&2))stop();
+    return stop;
+  },[motionPolicy]);
   const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(15),[hour,setHour]=useState(null);
   const date=ymd(new Date());
   const validateDay=useCallback(r=>validDay(r,date),[date]);
@@ -272,7 +279,7 @@ export default function DashboardPage({onOpenNew,onOpenDetail,onOpenAction,refre
   const handleSize=useCallback(size=>{setPageSize(size);setPage(1);},[]);
   // The current canonical App does not permit dashboard export. Keep it unregistered.
   useVinaPageExport(null);
-  return <div className="dashboard-workspace" aria-label="Tổng quan xưởng">
+  return <div ref={motionRoot} className="dashboard-workspace" aria-label="Tổng quan xưởng">
     <header className="mbd-head">
       <div className="mbd-title"><span className="mbd-mark" aria-hidden="true"><Icon name="dashboard" size={31}/></span><div><small>MiniBooking / Vận hành</small><h1>Tổng quan xưởng</h1><p>{readableDay(new Date(date+'T12:00:00'))}</p></div></div>
       <div className="mbd-actions"><button type="button" ref={fallback} className="mbd-command" onClick={reloadAll}><Icon name="clock" size={16}/> Làm mới</button><button type="button" className="mbd-primary mbd-material" {...materialMotion} onClick={doNew}><span className="mbd-wave" aria-hidden="true"/><Icon name="plus" size={17}/> Đặt lịch mới</button></div>

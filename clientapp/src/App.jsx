@@ -3,6 +3,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchSession, logoutSso, setAuthRequiredHandler } from './api';
 import { AppointmentActionModal, AppointmentDetailDrawer, NewBookingModal } from './components/BookingModals';
 import { Icon, Modal } from './components/UiKit';
+import { BookingChrome, BookingPending } from './components/bookingMotion.jsx';
 import {
   useVinaPageExportContext,
   VinaCopilotDrawer,
@@ -306,9 +307,7 @@ function AppInner() {
 
   if (!isPublicPortal && (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying)))) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
-        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
-      </div>
+      <BookingPending full scene="session" label="Đang đồng bộ phiên đăng nhập tập trung MiniSSO…" />
     );
   }
   if (!isPublicPortal && !session.authenticated) {
@@ -327,7 +326,7 @@ function AppInner() {
   }
 
   return (
-    <div className={location.pathname === '/dispatch' ? "vsky-shell mb-shell-root dr-shell" : "vsky-shell mb-shell-root"}>
+    <BookingChrome staff={!isPublicPortal} className={location.pathname === '/dispatch' ? "vsky-shell mb-shell-root dr-shell" : "vsky-shell mb-shell-root"}>
       <VinaRowDetailHost />
       <VinaSkyTopbar
         brandName="MiniBooking"
@@ -517,7 +516,7 @@ function AppInner() {
         welcomeMessage="Xin chào! Tôi là BookingCopilot — kiểm tra khoang/slot trống, hàng đợi No-Show/Recall và tạo lịch bảo dưỡng hoặc lái thử (qua Thẻ Xác Nhận)."
         onActionConfirmed={() => setRefreshKey((k) => k + 1)}
       />
-    </div>
+    </BookingChrome>
   );
 }
 
