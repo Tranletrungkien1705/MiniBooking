@@ -35,6 +35,11 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<PortalBookingAtomicReceiptService>();
+// Explicit release flag only; default false and no deployment configuration change here.
+var portalBookingGate = new PortalBookingV2Gate(string.Equals(
+    builder.Configuration["MINIBOOKING_PORTAL_RECEIPT_V2_ENABLED"], "true", StringComparison.OrdinalIgnoreCase));
 builder.Services.AddScoped<IMasterAndBiService, MasterAndBiService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<IRoundRobinAndRoutingService, RoundRobinAndRoutingService>();
@@ -141,6 +146,7 @@ else
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
 }
 
+app.Use(PortalBookingV2Endpoints.NoStoreV2Async);
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minibooking");
 app.UseAuthentication();
@@ -163,19 +169,7 @@ app.MapVinaSsoAuthEndpoints(o =>
     o.LegacyPasswordClientSecret = ssoClientSecret;
 });
 
-app.Use(async (ctx, next) =>
-{
-    var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
-    if (!string.IsNullOrWhiteSpace(key))
-    {
-        using var lookup = app.Services.CreateScope();
-        var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
-        var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
-        if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
-    }
-    await next();
-});
+app.Use((ctx,next) => PortalBookingV2Endpoints.ResolveTenantKeyAsync(ctx,next,portalBookingGate));
 app.Use(MiniBooking.Services.SessionTenant.InvokeAsync);
 
 app.UseDefaultFiles();
@@ -183,27 +177,8 @@ app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
 
 // ---- Công khai: khách đặt lịch + tra trạng thái + danh mục dịch vụ công khai ----
-app.MapGet("/api/v1/public/catalog", async (AppDbContext db, ITenantContext tc) =>
-{
-    var org = tc.OrgId;
-    var dealers = await db.Dealers.AsNoTracking().Where(d => d.OrgId == org && d.Active).OrderBy(d => d.Code)
-        .Select(d => new { d.Code, d.Name, d.Address, d.Province, d.OpenTime, d.CloseTime }).ToListAsync();
-    var services = await db.ServiceCatalogs.AsNoTracking().Where(s => s.OrgId == org && s.Active).OrderBy(s => s.Category).ThenBy(s => s.ServiceCode)
-        .Select(s => new { s.ServiceCode, s.Name, s.Category, s.StdDurationMinutes, s.EstimatedTotalCost, s.DepositRequired, s.DepositAmount }).ToListAsync();
-    return Results.Ok(new { dealers, services });
-}).AllowAnonymous();
-
 var api = app.MapGroup("").AddEndpointFilter(RequestGuard.FilterAsync);
-
-api.MapPost("/api/book", async (BookDto dto, IBookingService svc) =>
-{
-    if (string.IsNullOrWhiteSpace(dto.CustomerName) || string.IsNullOrWhiteSpace(dto.Phone))
-        return Results.BadRequest(new { error = "Cần CustomerName và Phone." });
-    if (dto.PreferredAt == default) return Results.BadRequest(new { error = "Cần PreferredAt (thời gian mong muốn)." });
-    if (dto.PreferredAt < DateTime.Today) return Results.BadRequest(new { error = "Giờ hẹn đã qua, chọn thời gian khác." });
-    try { return Results.Ok(await svc.BookAsync(dto)); }
-    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-}).AllowAnonymous();
+app.MapPortalBookingEndpoints(api,portalBookingGate);
 
 api.MapGet("/api/book/{code}", async (string code, string? phoneLast4, IBookingService svc, HttpContext http) =>
 {
@@ -211,9 +186,6 @@ api.MapGet("/api/book/{code}", async (string code, string? phoneLast4, IBookingS
     var r = await svc.StatusAsync(code, phoneLast4);
     return r is null ? Results.NotFound(new { code, found = false }) : Results.Ok(r);
 }).AllowAnonymous();
-
-api.MapGet("/api/slots", async (string? date, string? dealer, string? serviceCode, IBookingService svc) =>
-    Results.Ok(await svc.SlotsAsync(date ?? DateTime.Today.ToString("yyyy-MM-dd"), dealer, serviceCode))).AllowAnonymous();
 
 // ---- Nội bộ (SSO): quản lý lịch hẹn & máy trạng thái ----
 api.MapGet("/api/appointments", async (IBookingService svc, string? status, string? dealer, string? date, string? q, int? page, int? pageSize) =>

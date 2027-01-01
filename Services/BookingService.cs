@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MiniBooking.Data;
@@ -23,8 +24,14 @@ public record BookDto(
     string? ChannelCode = null,
     bool IsWalkIn = false,
     bool ConsentAccepted = true,
-    long? CareReminderId = null);
+    long? CareReminderId = null,
+    bool? PortalConsentConfirmed = null,
+    string? PortalScopeReceipt = null);
 
+public sealed record PortalSlotHour(string Hour, int Capacity, int Booked, int Available);
+public sealed record PortalSlotAvailability(string Date, string Dealer, string ServiceCode, string? ServiceName,
+    string? RequiredBayType, int TotalCapacityPerSlot, IReadOnlyList<PortalSlotHour> Hours, string State, long? DealerId = null, long? ServiceId = null);
+public sealed record PortalBookingSelection(long DealerId, long ServiceId, string Dealer, string ServiceCode, string ServiceName, string Date, string Hour);
 public record ConfirmDto(string? Engineer, string? BayCode = null, string? AdvisorName = null);
 public record CheckInDto(string? RoNo, string? BayCode = null, string? AdvisorName = null);
 public record AssignBayTechDto(string BayCode, string Engineer, string? AdvisorName = null);
@@ -80,6 +87,9 @@ public interface IBookingService
     Task<object> CalendarAsync(string date, string? dealer);
     Task<object> DispatchBoardAsync(string date, string? dealer);
     Task<object> SlotsAsync(string date, string? dealer, string? serviceCode = null);
+    Task<PortalSlotAvailability> PortalSlotsAsync(string? date, string? dealer, string? serviceCode);
+    Task<PortalBookingSelection?> PreparePortalAsync(BookDto dto);
+    Task<object> BookPortalAsync(BookDto dto, PortalBookingSelection? expected = null);
     Task<object> StatsAsync();
 
     Task<object> CreateReminderAsync(CreateReminderDto dto);
@@ -125,6 +135,20 @@ public interface IBookingService
     Task<object?> ProcessNotificationAsync(long id, string action, QueueProcessDto? dto = null);
 }
 
+// Exact configured key and resolved Org proof for opted public reads only. No caller key/Org is returned.
+public static class PortalReadScope
+{
+    public static async Task<bool> MatchesAsync(AppDbContext db, ITenantContext tenant, string? key, int headerCount)
+    {
+        if (headerCount != 1 || string.IsNullOrWhiteSpace(key) || key != key.Trim() || tenant.OrgId == Guid.Empty) return false;
+        // Existing public guest key is seeded only for the native default org. Never remap it.
+        if (string.Equals(key, "demo-booking", StringComparison.Ordinal) && tenant.OrgId != TenantContext.DefaultOrgId) return false;
+        var matches = await db.Orgs.AsNoTracking().Where(o => o.ApiKey == key)
+            .Select(o => new { o.Id, o.ApiKey }).Take(2).ToListAsync();
+        return matches.Count == 1 && matches[0].Id == tenant.OrgId &&
+            string.Equals(matches[0].ApiKey, key, StringComparison.Ordinal);
+    }
+}
 public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBookingService
 {
     private Guid Org => tenant.OrgId;
@@ -841,6 +865,104 @@ public sealed class BookingService(AppDbContext db, ITenantContext tenant) : IBo
         }).ToList();
 
         return new { date = d.ToString("yyyy-MM-dd"), serviceCode, requiredBayType = svc?.RequiredBayType, totalCapacityPerSlot = totalCap, hours };
+    }
+
+    // Opt-in public portal only. Legacy SlotsAsync/BookAsync and management callers stay intact.
+    public async Task<PortalSlotAvailability> PortalSlotsAsync(string? date, string? dealer, string? serviceCode)
+    {
+        PortalSlotAvailability Unavailable() => new(date ?? "", dealer ?? "", serviceCode ?? "", null, null, 0,
+            Array.Empty<PortalSlotHour>(), "unavailable");
+        if (string.IsNullOrWhiteSpace(dealer) || dealer != dealer.Trim().ToUpperInvariant() ||
+            string.IsNullOrWhiteSpace(serviceCode) || serviceCode != serviceCode.Trim() ||
+            !DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ||
+            d.Date < DateTime.Today || d.Date >= DateTime.MaxValue.Date) return Unavailable();
+
+        var workshop = await db.Dealers.AsNoTracking().SingleOrDefaultAsync(x => x.OrgId == Org && x.Active && x.Code == dealer);
+        var service = await db.ServiceCatalogs.AsNoTracking().SingleOrDefaultAsync(x => x.OrgId == Org && x.Active && x.ServiceCode == serviceCode);
+        if (workshop is null || service is null || string.IsNullOrWhiteSpace(service.Name) || service.Name != service.Name.Trim() ||
+            string.IsNullOrWhiteSpace(service.RequiredBayType) || service.StdDurationMinutes <= 0 || service.BufferMinutes < 0 ||
+            !TimeSpan.TryParseExact(workshop.OpenTime, @"hh\:mm", CultureInfo.InvariantCulture, out var opens) ||
+            !TimeSpan.TryParseExact(workshop.CloseTime, @"hh\:mm", CultureInfo.InvariantCulture, out var closes) || opens >= closes)
+            return Unavailable();
+        var duration = (long)service.StdDurationMinutes + service.BufferMinutes;
+        if (duration > 1440) return Unavailable(); // cannot fit a recorded daily opening window
+
+        // Type is the existing native criterion; a configured CSV service restriction narrows it.
+        var matching = await db.ServiceBays.AsNoTracking().Where(b => b.OrgId == Org && b.DealerCode == dealer &&
+            b.Active && b.MaintenanceStatus == "Ready" && b.CapacityPerSlot > 0 && b.BayType == service.RequiredBayType)
+            .Select(b => new { b.Code, b.CapacityPerSlot, b.SupportedServiceCodes }).ToListAsync();
+        var bays = matching.Where(b => string.IsNullOrWhiteSpace(b.SupportedServiceCodes) ||
+            b.SupportedServiceCodes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Contains(serviceCode, StringComparer.Ordinal)).ToArray();
+        var baseCapacity = bays.Sum(b => (long)b.CapacityPerSlot);
+        if (baseCapacity > int.MaxValue) return Unavailable();
+        var dayStart = d.Date;
+        var dayEnd = dayStart.AddDays(1);
+        var blocks = await db.CalendarBlocks.AsNoTracking().Where(b => b.OrgId == Org && b.Active && b.DealerCode == dealer &&
+                b.StartDateTime < dayEnd && (b.StartDateTime >= dayStart || b.EndDateTime > dayStart))
+            .Select(b => new { b.BlockScope, b.BayCode, b.StartDateTime, b.EndDateTime }).ToListAsync();
+        if (blocks.Any(b => b.EndDateTime <= b.StartDateTime)) return Unavailable();
+
+        // Include cross-date recorded overlaps; only scheduling fields, never customer/contact data.
+        var records = await db.Appointments.AsNoTracking().Where(a => a.OrgId == Org && a.DealerCode == dealer &&
+                a.PreferredAt < dayEnd && (a.PreferredAt >= dayStart || a.PlannedEndAt == null || a.PlannedEndAt > dayStart) &&
+                a.Status != ApptStatus.Cancelled && a.Status != ApptStatus.NoShow && a.Status != ApptStatus.Rescheduled)
+            .Select(a => new { a.BayCode, a.PreferredAt, a.PlannedEndAt, a.EstimatedMinutes, a.BufferMinutes }).ToListAsync();
+        var intervals = new List<(string? BayCode, DateTime Start, DateTime End)>();
+        foreach (var a in records)
+        {
+            var minutes = (long)Math.Max(15, a.EstimatedMinutes) + Math.Max(0, a.BufferMinutes);
+            if (a.PlannedEndAt is null && minutes > (DateTime.MaxValue - a.PreferredAt).TotalMinutes) return Unavailable();
+            var end = a.PlannedEndAt ?? a.PreferredAt.AddMinutes(minutes);
+            if (end <= a.PreferredAt) return Unavailable();
+            if (end > dayStart) intervals.Add((a.BayCode, a.PreferredAt, end));
+        }
+
+        // Published hourly candidates only, not promise of technician availability or a reservation.
+        var now = DateTime.Now; // same wall-clock convention as existing booking records
+        var hours = Enumerable.Range(8, 10).Select(h =>
+        {
+            var start = dayStart.AddHours(h);
+            var end = start.AddMinutes(duration);
+            var within = start >= now && start.TimeOfDay >= opens && end.Date == dayStart && end.TimeOfDay <= closes;
+            var availableBays = within ? bays.Where(bay => !blocks.Any(b =>
+                IntervalsOverlap(start, end, b.StartDateTime, b.EndDateTime) &&
+                (b.BlockScope == "Toàn xưởng" || string.IsNullOrWhiteSpace(b.BayCode) || b.BayCode == bay.Code))).ToArray()
+                : bays.Take(0).ToArray();
+            var capacity = availableBays.Sum(b => b.CapacityPerSlot);
+            var overlapping = intervals.Where(a => IntervalsOverlap(start, end, a.Start, a.End)).ToList();
+            var unassigned = overlapping.Count(a => string.IsNullOrWhiteSpace(a.BayCode));
+            var booked = unassigned + overlapping.Count(a => !string.IsNullOrWhiteSpace(a.BayCode) &&
+                availableBays.Any(b => b.Code == a.BayCode));
+            var free = availableBays.Sum(b => Math.Max(0, b.CapacityPerSlot - overlapping.Count(a => a.BayCode == b.Code)));
+            return new PortalSlotHour($"{h:00}:00", capacity, booked, Math.Max(0, free - unassigned));
+        }).ToArray();
+        return new PortalSlotAvailability(date!, dealer, serviceCode, service.Name, service.RequiredBayType, (int)baseCapacity, hours, "ready", workshop.Id, service.Id);
+    }
+
+    // Read-only preparation uses actual active native dealer/service PKs from the same availability calculation.
+    public async Task<PortalBookingSelection?> PreparePortalAsync(BookDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.CustomerName) || string.IsNullOrWhiteSpace(dto.Phone) ||
+            !dto.ConsentAccepted || dto.PortalConsentConfirmed != true || dto.ChannelCode != "Portal" || dto.IsWalkIn || dto.CareReminderId is not null || dto.OdometerAtBooking is not null ||
+            !string.IsNullOrEmpty(dto.BayCode) || !string.IsNullOrEmpty(dto.AdvisorName) ||
+            dto.EstimatedMinutes is not null || dto.EstimatedCost is not null || dto.PreferredAt.Kind != DateTimeKind.Unspecified ||
+            dto.PreferredAt.TimeOfDay.Ticks % TimeSpan.TicksPerHour != 0) return null;
+        var slot = await PortalSlotsAsync(dto.PreferredAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), dto.DealerCode, dto.ServiceCode);
+        var hour = dto.PreferredAt.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (slot.State != "ready" || slot.DealerId is not > 0 || slot.ServiceId is not > 0 || slot.ServiceName != dto.ServiceType ||
+            !slot.Hours.Any(s => s.Hour == hour && s.Available > 0)) return null;
+        return new(slot.DealerId.Value, slot.ServiceId.Value, slot.Dealer, slot.ServiceCode, slot.ServiceName!, slot.Date, hour);
+    }
+
+    // Only the opted HTTP receipt service calls this with native expected PKs. Direct synthetic tests retain preflight.
+    // No atomic reservation or server idempotency is asserted; BookAsync still returns Requested.
+    public async Task<object> BookPortalAsync(BookDto dto, PortalBookingSelection? expected = null)
+    {
+        var selected = await PreparePortalAsync(dto);
+        if (selected is null || (expected is not null && selected != expected))
+            return new { accepted = false, reason = "availability-recheck", error = "Chưa thể gửi yêu cầu tại khung giờ đã chọn. Hãy kiểm tra lại lịch xưởng." };
+        return await BookAsync(dto with { PortalScopeReceipt = null });
     }
 
     public async Task<object> StatsAsync()

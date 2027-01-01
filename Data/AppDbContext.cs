@@ -8,6 +8,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
     public DbSet<Org> Orgs => Set<Org>();
     public DbSet<Dealer> Dealers => Set<Dealer>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<PortalBookingSubmission> PortalBookingSubmissions => Set<PortalBookingSubmission>();
     public DbSet<CareReminder> CareReminders => Set<CareReminder>();
     public DbSet<CareInteractionLog> CareInteractionLogs => Set<CareInteractionLog>();
     public DbSet<CareTemplate> CareTemplates => Set<CareTemplate>();
@@ -36,6 +37,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        var portal = b.Entity<PortalBookingSubmission>();
+        portal.ToTable("PortalBookingSubmissions");
+        portal.HasKey(x => new { x.OrgId, x.NonceSha256 });
+        portal.HasAlternateKey(x => new { x.OrgId, x.ProofSha256 });
+        portal.Property(x => x.NonceSha256).HasMaxLength(64);
+        portal.Property(x => x.ProofSha256).HasMaxLength(64);
+        portal.Property(x => x.AppointmentCode).HasMaxLength(32);
+        portal.Property(x => x.KeyDigest).IsRequired();
+        portal.Property(x => x.IntentDigest).IsRequired();
         b.Entity<Org>().HasIndex(x => x.ApiKey).IsUnique();
         b.Entity<Dealer>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
         b.Entity<Appointment>().HasIndex(x => new { x.OrgId, x.Code }).IsUnique();

@@ -1,0 +1,22 @@
+.portal-booking-card .portal-booking-form,.portal-booking-card .portal-booking-fields{display:flex;flex-direction:column;gap:12px;min-width:0}
+.portal-booking-card .portal-booking-fields{border:0;margin:0;padding:0}
+.portal-booking-card .portal-booking-form input:not([type=checkbox]),.portal-booking-card .portal-booking-form select,.portal-booking-card .portal-booking-form textarea,.portal-booking-card .portal-booking-form button{min-height:44px;min-width:44px}
+.portal-booking-card .portal-booking-slots{border:1px solid var(--border,#d6dce2);border-radius:10px;padding:10px;min-width:0;margin:0}
+.portal-booking-card .portal-booking-slots legend{font-weight:650;padding:0 5px}
+.portal-booking-card #booking-slots-status{font-size:13px;line-height:1.45;margin:0 0 8px;color:var(--muted,#566374)}
+.portal-booking-card .portal-booking-slot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.portal-booking-card .portal-booking-slot{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;padding:8px 4px;min-height:57px;border:1px solid var(--border,#d6dce2);border-radius:9px;background:var(--surface,#fff);color:var(--text,#172638);transition:background-color .16s,border-color .16s,color .16s;cursor:pointer}
+.portal-booking-card .portal-booking-slot span{font-size:11px;line-height:1.25}.portal-booking-card .portal-booking-slot strong{font-variant-numeric:tabular-nums}
+.portal-booking-card .portal-booking-slot[aria-pressed=true]{background:var(--accent,#126a83);border-color:var(--accent,#126a83);color:white}
+.portal-booking-card .portal-booking-slot:disabled{opacity:.65;cursor:not-allowed;background:var(--bg,#f4f6f8)}
+.portal-booking-card .portal-booking-slot:focus-visible,.portal-booking-card .portal-booking-submit:focus-visible{outline:2px solid var(--accent,#126a83);outline-offset:2px}
+.portal-booking-card .portal-booking-consent{display:flex;align-items:center;gap:10px;min-height:44px;line-height:1.45;cursor:pointer}
+.portal-booking-card .portal-booking-consent input{flex:none;width:20px;height:20px;margin:0}
+.portal-booking-card .portal-booking-message{padding:10px 12px;border-left:3px solid var(--warning,#ad711d);margin:12px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.portal-booking-card .portal-booking-confirm dl{display:grid;grid-template-columns:minmax(82px,auto) minmax(0,1fr);gap:6px 10px;margin:12px 0}
+.portal-booking-card .portal-booking-confirm dt{color:var(--muted,#566374)}.portal-booking-card .portal-booking-confirm dd{font-weight:600;margin:0;overflow-wrap:anywhere}
+.portal-booking-card .modal:has(.portal-booking-confirm){animation:portalBookingModalEnter .14s ease-out;transform:none}
+.portal-booking-card .modal:has(.portal-booking-confirm) .modal-foot button,.portal-booking-card .modal:has(.portal-booking-confirm) .modal-head button{min-height:44px;min-width:44px}
+@keyframes portalBookingModalEnter{from{opacity:.6}to{opacity:1}}
+@media(max-width:480px){.portal-booking-card .portal-booking-slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portal-booking-card .portal-booking-confirm dl{grid-template-columns:minmax(68px,auto) minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.portal-booking-card .portal-booking-slot,.portal-booking-card .modal:has(.portal-booking-confirm){transition:none;animation:none}}
