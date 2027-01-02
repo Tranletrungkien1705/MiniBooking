@@ -36,6 +36,10 @@ export async function api(path, opts = {}) {
     method: opts.method || 'GET',
     ...(opts.cache === 'no-store' ? { cache: 'no-store' } : {}),
     ...(opts.noReplay === true ? { _vcRefreshRetried: true, redirect: 'error' } : {}),
+    // Optional abort only for the exact existing anonymous verification read; all other callers unchanged.
+    ...(opts.signal && opts.public === true && opts.cache === 'no-store' && opts.noReplay === true &&
+      (opts.method == null || opts.method === 'GET') && opts.body === undefined &&
+      /^\/api\/book\/[^/?#]+\?phoneLast4=[0-9]{4}$/.test(path) ? { signal: opts.signal } : {}),
     credentials: 'same-origin',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined

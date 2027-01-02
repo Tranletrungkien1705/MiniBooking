@@ -29,3 +29,70 @@
 @media (prefers-reduced-motion: reduce) {
   .portal-lookup-card .portal-lookup-form .portal-lookup-submit { transition: none !important; }
 }
+
+
+/* Customer-only status workspace: one continuous action band, native forms stay mounted. */
+.portal-status-workspace { min-width:0; align-items:start; }
+.portal-status-workspace .portal-customer-jump {
+  grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 24px;
+  min-width:0; padding:15px 18px; border:1px solid #c8d8e6; border-radius:10px;
+  background:linear-gradient(110deg,#edf4f8,#f8fbfc); color:#18364c;
+}
+.portal-customer-jump > div:first-child { display:grid; gap:4px; min-width:0; }
+.portal-customer-jump strong { font-size:1rem; font-weight:750; line-height:1.35; overflow-wrap:anywhere; }
+.portal-customer-jump span { color:#405c71; font-size:.86rem; line-height:1.45; overflow-wrap:anywhere; }
+.portal-customer-jump-actions { display:flex; flex-wrap:wrap; gap:8px; min-width:0; }
+.portal-customer-jump-actions .btn {
+  min-width:44px; min-height:44px; max-width:100%; white-space:normal; text-align:center; line-height:1.3;
+  justify-content:center; touch-action:manipulation; transform:none!important;
+}
+.portal-status-workspace :is(.portal-customer-jump-actions .btn,#portal-booking-heading,#portal-lookup-heading):focus-visible {
+  outline:3px solid #285e9e; outline-offset:3px;
+}
+.portal-lookup-card .portal-lookup-result {
+  display:grid; gap:0; min-width:0; margin-top:12px; border:1px solid #c8d8e6; border-radius:11px;
+  background:#fff; overflow-wrap:anywhere;
+}
+.portal-lookup-record-head {
+  --record-tone:#1d5775; --record-tint:#eaf2f7;
+  border-inline-start:4px solid var(--record-tone); background:var(--record-tint); color:var(--record-tone);
+  padding:15px 16px; border-radius:10px 10px 0 0; display:grid; gap:5px; min-width:0;
+}
+.portal-lookup-record-head[data-tone="pending"] { --record-tone:#70420f; --record-tint:#f8efdc; }
+.portal-lookup-record-head[data-tone="active"] { --record-tone:#185774; --record-tint:#eaf2f7; }
+.portal-lookup-record-head[data-tone="complete"] { --record-tone:#215d49; --record-tint:#e9f4ed; }
+.portal-lookup-record-head[data-tone="stop"] { --record-tone:#8d3025; --record-tint:#fbefeb; }
+.portal-lookup-record-head[data-tone="neutral"] { --record-tone:#40556a; --record-tint:#eef2f5; }
+.portal-lookup-record-head p { margin:0; font-size:.8rem; font-weight:600; }
+.portal-lookup-record-head h4 { margin:0; font-size:clamp(1.1rem,2vw,1.35rem); line-height:1.35; overflow-wrap:anywhere; }
+.portal-lookup-record-head > div { font-size:.82rem; overflow-wrap:anywhere; }
+.portal-lookup-record-note { margin:0; padding:10px 16px; color:#40566b; font-size:.86rem; line-height:1.5; border-bottom:1px solid #dce5ec; }
+.portal-lookup-record { margin:0; padding:0 16px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; min-width:0; }
+.portal-lookup-record > div { min-width:0; padding:12px 0; border-bottom:1px solid #dce5ec; }
+.portal-lookup-record > div:last-child { border-bottom:0; }
+.portal-lookup-record .portal-lookup-record-when { grid-column:1/-1; }
+.portal-lookup-record dt { color:#496073; font-size:.79rem; line-height:1.4; }
+.portal-lookup-record dd { margin:5px 0 0; min-width:0; color:#1e394e; font-weight:650; font-size:.92rem; line-height:1.45; overflow-wrap:anywhere; }
+.portal-lookup-record-when time { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 13px; min-width:0; font-variant-numeric:tabular-nums; }
+.portal-lookup-record-when time strong { font-size:clamp(1.25rem,3.2vw,1.65rem); color:#154d6d; max-width:100%; overflow-wrap:anywhere; line-height:1.25; }
+.portal-lookup-record-when time span { font-size:.95rem; }
+.portal-lookup-record-when small { display:block; margin-top:4px; color:#496073; font-size:.78rem; }
+.portal-lookup-card .portal-lookup-loading { display:flex; align-items:center; gap:10px; }
+.portal-lookup-card .portal-lookup-loading::before {
+  content:""; width:18px; height:18px; box-sizing:border-box; flex:0 0 18px; border:2px solid #b7cbdc;
+  border-top-color:#245c86; border-radius:50%; animation:portal-lookup-spin .8s linear infinite;
+}
+@keyframes portal-lookup-spin { to { transform:rotate(360deg); } }
+@media(max-width:580px) {
+  .portal-status-workspace .portal-customer-jump { padding:12px; gap:10px; }
+  .portal-customer-jump-actions { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .portal-customer-jump-actions .btn { width:100%; padding-inline:10px; }
+  .portal-lookup-record { grid-template-columns:minmax(0,1fr); gap:0; padding-inline:12px; }
+  .portal-lookup-record-head,.portal-lookup-record-note { padding-inline:12px; }
+}
+html:is([data-vm="off"],[data-vc-micro="off"],[data-vm-lite]) .portal-status-workspace .portal-lookup-loading::before { animation:none!important; }
+html:is([data-vm="off"],[data-vc-micro="off"],[data-vm-lite]) .portal-status-workspace .portal-customer-jump-actions .btn { transition:none!important; }
+@media(prefers-reduced-motion:reduce) {
+  .portal-status-workspace .portal-lookup-loading::before { animation:none!important; }
+  .portal-status-workspace .portal-customer-jump-actions .btn { transition:none!important; }
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, fmtDT, fmtMoney, getApiKey } from '../api';
-import { Modal, StatePipeline, StatusBadge } from '../components/UiKit';
-import { PUBLIC_LOOKUP_DENIED, publicLookupIntent, acceptsPublicLookup, createPublicLookupOwner } from './portalLookupIntent.mjs';
+import { Modal } from '../components/UiKit';
+import { PUBLIC_LOOKUP_DENIED, publicLookupIntent, publicLookupSnapshot, createPublicLookupOwner } from './portalLookupIntent.mjs';
 import './portal-lookup.css';
 import { localPortalDate, portalSelection, portalHourAvailable, portalDraft, createPortalOwner, portalUnresolved, clearPortalUnresolved } from './portalBookingIntent.mjs';
 import { v2Catalog, v2Query, v2Availability, acceptPreview, acceptSubmitted, exactAvailabilityDenied, portalV2Request, tryMarkPortalUnresolved } from './portalBookingV2.mjs';
@@ -41,17 +41,61 @@ export default function PortalPage({ onToast }) {
   const [lookupState, setLookupState] = useState('idle');
   const lookupOwner = useRef(null);
   if (!lookupOwner.current) lookupOwner.current = createPublicLookupOwner();
+  const lookupAbort = useRef(null), lookupScope = useRef(null);
+  const bookingHeading = useRef(null), lookupHeading = useRef(null);
 
-  // Invalidate synchronously on both user edits and the existing booking receipt's
-  // lookup-field setters. Do not change booking submission or availability semantics.
-  const resetLookup = () => {
+  // Invalidate synchronously on both user edits and existing receipt setters.
+  // Public lookup only: never cancel or change catalog, availability or booking writes.
+  const invalidateLookup = () => {
     lookupOwner.current.invalidate();
+    const previous = lookupAbort.current;
+    lookupAbort.current = null;
+    lookupScope.current = null;
+    previous?.abort();
+  };
+  const resetLookup = () => {
+    invalidateLookup();
     setLookupResult(null);
     setLookupState('idle');
   };
   const setLookupCode = (value) => { resetLookup(); setLookupCodeValue(typeof value === 'string' ? value : ''); };
   const setPhoneLast4 = (value) => { resetLookup(); setPhoneLast4Value(typeof value === 'string' ? value : ''); };
-  useEffect(() => () => lookupOwner.current.invalidate(), []);
+  useEffect(() => {
+    const scopeChanged = e => { if (e.key === 'minibooking_apikey' || e.key === null) resetLookup(); };
+    const focus = () => { if (lookupScope.current !== null && lookupScope.current !== currentKey()) resetLookup(); };
+    const visibility = () => { if (document.visibilityState === 'hidden') resetLookup(); };
+    const restore = e => { if (e.persisted) resetLookup(); };
+    window.addEventListener('storage', scopeChanged);
+    window.addEventListener('focus', focus);
+    window.addEventListener('vina:auth-changed', resetLookup);
+    window.addEventListener('pagehide', resetLookup);
+    window.addEventListener('pageshow', restore);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      invalidateLookup();
+      window.removeEventListener('storage', scopeChanged);
+      window.removeEventListener('focus', focus);
+      window.removeEventListener('vina:auth-changed', resetLookup);
+      window.removeEventListener('pagehide', resetLookup);
+      window.removeEventListener('pageshow', restore);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
+
+  // Explicit local customer navigation. Keep both forms mounted and keep the URL,
+  // draft and receipt owner unchanged. Measure the existing sticky chrome at use time.
+  const jumpTo = ref => {
+    const target = ref.current;
+    if (!target || document.hidden) return;
+    const header = target.closest('.mb-shell-root')?.querySelector(':scope > .vsky-topbar');
+    const sticky = header && ['sticky', 'fixed'].includes(getComputedStyle(header).position);
+    target.style.scrollMarginBlockStart = (sticky ? Math.ceil(header.getBoundingClientRect().height) + 12 : 12) + 'px';
+    const root = document.documentElement;
+    const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      root.dataset.vm !== 'off' && root.dataset.vcMicro !== 'off' && !root.hasAttribute('data-vm-lite');
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: animate ? 'smooth' : 'instant' });
+  };
 
   const invalidateAvailability = () => {
     availabilityOwner.current.invalidate(); previewOwner.current.invalidate(); scheduleKey.current = null; cardRef.current = null;
@@ -228,27 +272,50 @@ export default function PortalPage({ onToast }) {
     e.preventDefault();
     const intent = publicLookupIntent(lookupCode, phoneLast4);
     const owner = lookupOwner.current;
-    const ticket = owner.begin();
+    invalidateLookup();
+    const ticket = owner.begin(), key = currentKey();
     setLookupResult(null);
     if (!intent) { setLookupState('invalid'); return; }
+    if (key === null || document.visibilityState === 'hidden' || typeof AbortController !== 'function') {
+      setLookupState('unverified'); return;
+    }
+    const controller = new AbortController();
+    lookupAbort.current = controller;
+    lookupScope.current = key;
     setLookupState('loading');
     try {
       const qs = '?phoneLast4=' + encodeURIComponent(intent.phoneLast4);
-      const res = await api('/api/book/' + encodeURIComponent(intent.code) + qs, { public: true, cache: 'no-store', noReplay: true });
-      if (!owner.isCurrent(ticket)) return;
-      if (!acceptsPublicLookup(intent, res)) { setLookupState('unverified'); return; }
-      setLookupResult(res);
+      const res = await api('/api/book/' + encodeURIComponent(intent.code) + qs, { public: true, cache: 'no-store', noReplay: true, signal: controller.signal });
+      if (!owner.isCurrent(ticket) || controller.signal.aborted) return;
+      if (key !== currentKey() || document.visibilityState === 'hidden') { resetLookup(); return; }
+      const record = publicLookupSnapshot(intent, res);
+      if (!record) { setLookupState('unverified'); return; }
+      setLookupResult(record);
       setLookupState('ready');
     } catch {
-      if (!owner.isCurrent(ticket)) return;
+      if (!owner.isCurrent(ticket) || controller.signal.aborted) return;
+      if (key !== currentKey() || document.visibilityState === 'hidden') { resetLookup(); return; }
       setLookupState('unverified');
+    } finally {
+      if (lookupAbort.current === controller) lookupAbort.current = null;
     }
   };
+  const currentLookup = lookupResult && lookupScope.current !== null && lookupScope.current === currentKey() ? lookupResult : null;
 
   return (
-    <div className="charts-grid">
+    <div className="charts-grid portal-status-workspace">
+      <nav className="portal-customer-jump" aria-label="Đi đến thao tác lịch hẹn">
+        <div>
+          <strong>Chủ động với lịch hẹn của bạn</strong>
+          <span>Kiểm tra khung giờ hoặc xem trạng thái yêu cầu đã ghi nhận.</span>
+        </div>
+        <div className="portal-customer-jump-actions">
+          <button type="button" className="btn" onClick={() => jumpTo(bookingHeading)}>Chọn lịch</button>
+          <button type="button" className="btn ghost" onClick={() => jumpTo(lookupHeading)}>Tra cứu lịch hẹn</button>
+        </div>
+      </nav>
       <div className="card portal-booking-card">
-        <div className="card-header"><div><h3 className="card-title">Đặt lịch dịch vụ</h3><div className="muted">Chọn xưởng và giờ mong muốn. Xưởng sẽ xác nhận sau khi nhận yêu cầu.</div></div></div>
+        <div className="card-header"><div><h3 id="portal-booking-heading" ref={bookingHeading} tabIndex={-1} className="card-title">Đặt lịch dịch vụ</h3><div className="muted">Chọn xưởng và giờ mong muốn. Xưởng sẽ xác nhận sau khi nhận yêu cầu.</div></div></div>
         <form onSubmit={submitBooking} className="portal-booking-form">
           <fieldset className="portal-booking-fields" disabled={busy || uncertain || storageBlocked || Boolean(confirmation)}>
             <div className="form-grid">
@@ -284,25 +351,25 @@ export default function PortalPage({ onToast }) {
           {!storageBlocked&&uncertain&&pendingRef.current&&currentAttempt(pendingRef.current)&&
             <button type="button" className="btn ghost" disabled={busy} onClick={reconcileBooking}>{reconciling?"Đang kiểm tra…":"Kiểm tra kết quả đã gửi"}</button>}
         </div>}
-        {bookedResult && <div className="flash ok" role="status"><strong>Đã gửi yêu cầu, đang chờ xưởng xác nhận.</strong> Mã hẹn: <span className="mono">{bookedResult.code}</span> · Thời gian: {fmtDT(bookedResult.preferredAt)}</div>}
+        {bookedResult && <div className="flash ok" role="status"><strong>Đã gửi yêu cầu, đang chờ xưởng xác nhận.</strong> Mã hẹn: <span className="mono" data-private data-no-translate="true">{bookedResult.code}</span> · Thời gian: <span data-private data-no-translate="true">{fmtDT(bookedResult.preferredAt)}</span></div>}
         {confirmation && <Modal title="Xác nhận gửi yêu cầu đặt lịch" onClose={closeConfirmation} footer={<>
           <button type="button" className="btn ghost" disabled={sending} onClick={closeConfirmation}>Hủy</button>
           <button type="button" className="btn" disabled={sending} onClick={confirmBooking}>{sending?"Đang gửi…":"Gửi yêu cầu"}</button>
         </>}><div className="portal-booking-confirm">
           <p>Kiểm tra lại thông tin. Xưởng sẽ xác nhận sau khi nhận yêu cầu; đây chưa phải lịch được giữ chỗ.</p>
-          <dl><dt>Xưởng</dt><dd>{confirmation.selection.dealerName} ({confirmation.selection.dealer})</dd><dt>Dịch vụ</dt><dd>{confirmation.selection.serviceName} ({confirmation.selection.serviceCode})</dd><dt>Ngày và giờ</dt><dd>{confirmation.selection.date} · {confirmation.hour}</dd><dt>Khách hàng</dt><dd>{confirmation.body.customerName}</dd><dt>Điện thoại</dt><dd>{confirmation.body.phone}</dd>
-          {confirmation.body.plate && <><dt>Biển số</dt><dd>{confirmation.body.plate}</dd></>}{confirmation.body.vin && <><dt>VIN</dt><dd>{confirmation.body.vin}</dd></>}{confirmation.body.note && <><dt>Yêu cầu</dt><dd>{confirmation.body.note}</dd></>}</dl>
+          <dl><dt>Xưởng</dt><dd data-private data-no-translate="true">{confirmation.selection.dealerName} ({confirmation.selection.dealer})</dd><dt>Dịch vụ</dt><dd data-private data-no-translate="true">{confirmation.selection.serviceName} ({confirmation.selection.serviceCode})</dd><dt>Ngày và giờ</dt><dd data-private data-no-translate="true">{confirmation.selection.date} · {confirmation.hour}</dd><dt>Khách hàng</dt><dd data-private data-no-translate="true">{confirmation.body.customerName}</dd><dt>Điện thoại</dt><dd data-private data-no-translate="true">{confirmation.body.phone}</dd>
+          {confirmation.body.plate && <><dt>Biển số</dt><dd data-private data-no-translate="true">{confirmation.body.plate}</dd></>}{confirmation.body.vin && <><dt>VIN</dt><dd data-private data-no-translate="true">{confirmation.body.vin}</dd></>}{confirmation.body.note && <><dt>Yêu cầu</dt><dd data-private data-no-translate="true">{confirmation.body.note}</dd></>}</dl>
         </div></Modal>}
       </div>
 
       <div className="card portal-lookup-card">
         <div className="card-header">
           <div>
-            <h3 className="card-title">Tra cứu Trạng thái Lịch hẹn</h3>
-            <div className="muted">Bảo mật theo NĐ 13/2023: nhập mã hẹn + 4 số cuối SĐT</div>
+            <h3 id="portal-lookup-heading" ref={lookupHeading} tabIndex={-1} className="card-title">Tra cứu lịch hẹn</h3>
+            <div className="muted">Nhập mã hẹn và 4 số cuối điện thoại để xác minh.</div>
           </div>
         </div>
-        <form onSubmit={doLookup} className="filter-bar portal-lookup-form">
+        <form onSubmit={doLookup} className="filter-bar portal-lookup-form" aria-busy={lookupState === 'loading'}>
           <div className="f-item">
             <label htmlFor="portal-lookup-code">Mã lịch hẹn *</label>
             <input id="portal-lookup-code" required autoComplete="off" value={lookupCode} onChange={(e) => setLookupCode(e.target.value)} placeholder="Nhập mã lịch hẹn" />
@@ -314,26 +381,37 @@ export default function PortalPage({ onToast }) {
           <button type="submit" className="btn sm portal-lookup-submit" disabled={!lookupIntent || lookupState === 'loading'}>Tra cứu</button>
         </form>
 
-        {lookupState === 'loading' && <div className="portal-lookup-state" role="status">Đang xác minh lịch hẹn…</div>}
+        {lookupState === 'loading' && <div className="portal-lookup-state portal-lookup-loading" role="status">Đang xác minh lịch hẹn…</div>}
         {lookupState === 'invalid' && <div className="portal-lookup-state" role="alert">Nhập mã lịch hẹn và đúng 4 số cuối điện thoại.</div>}
         {lookupState === 'unverified' && <div className="portal-lookup-state" role="alert">{PUBLIC_LOOKUP_DENIED}</div>}
 
-        {lookupResult && lookupState === 'ready' && lookupResult.verified === true && (
-          <div className="portal-lookup-result" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong className="mono" style={{ fontSize: 16 }}>{lookupResult.code}</strong>
-              <StatusBadge status={lookupResult.status} />
-            </div>
-            <StatePipeline status={lookupResult.status} />
-            <div className="form-grid" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
-              <div><div className="muted">Khách hàng</div><strong>{lookupResult.customerName} ({lookupResult.phoneMasked})</strong></div>
-              <div><div className="muted">Biển số</div><strong className="mono">{lookupResult.plate || '—'}</strong></div>
-              <div><div className="muted">Dịch vụ</div><strong>{lookupResult.serviceType}</strong></div>
-              <div><div className="muted">Giờ hẹn</div><strong>{fmtDT(lookupResult.preferredAt)}</strong></div>
-              <div><div className="muted">Khoang / KTV</div><strong>{lookupResult.bayCode || 'Đang điều phối'} / {lookupResult.engineer || '—'}</strong></div>
-              <div><div className="muted">Số RO</div><strong className="mono">{lookupResult.roNo || 'Chưa tiếp nhận'}</strong></div>
-            </div>
-          </div>
+        {currentLookup && lookupState === 'ready' && currentLookup.verified === true && (
+          <article className="portal-lookup-result" aria-labelledby="portal-lookup-result-title">
+            <header className="portal-lookup-record-head" data-tone={currentLookup.statusTone}>
+              <p>Trạng thái xưởng ghi nhận</p>
+              <h4 id="portal-lookup-result-title">{currentLookup.statusLabel}</h4>
+              <div>Mã hẹn <strong className="mono" data-private data-no-translate="true">{currentLookup.code}</strong></div>
+            </header>
+            <p className="portal-lookup-record-note">
+              {currentLookup.pendingRequest ? 'Yêu cầu đã được ghi nhận. Trạng thái này chưa xác nhận việc giữ chỗ; vui lòng chờ xưởng.' :
+                !currentLookup.statusKnown ? 'Chưa nhận diện được trạng thái này. Vui lòng liên hệ xưởng.' :
+                'Chỉ phản ánh trạng thái được trả về ở lần tra cứu này, không phải lịch sử xử lý.'}
+            </p>
+            <dl className="portal-lookup-record">
+              <div className="portal-lookup-record-when">
+                <dt>Ngày giờ mong muốn đã ghi nhận</dt>
+                <dd><time dateTime={currentLookup.recorded.raw} data-private data-no-translate="true">
+                  <strong>{currentLookup.recorded.time}</strong><span>{currentLookup.recorded.date}{currentLookup.recorded.zone ? ' · ' + currentLookup.recorded.zone : ''}</span>
+                </time></dd>
+                {!currentLookup.recorded.zone && <small>Múi giờ không được cung cấp.</small>}
+              </div>
+              <div><dt>Dịch vụ</dt><dd>{currentLookup.serviceType ? <span data-private data-no-translate="true">{currentLookup.serviceType}</span> : 'Chưa ghi nhận'}</dd></div>
+              <div><dt>Khách hàng</dt><dd>{currentLookup.customerName ? <span data-private data-no-translate="true">{currentLookup.customerName}</span> : 'Chưa ghi nhận'} <span data-private data-no-translate="true">({currentLookup.phoneMasked})</span></dd></div>
+              <div><dt>Biển số</dt><dd>{currentLookup.plate ? <span className="mono" data-private data-no-translate="true">{currentLookup.plate}</span> : 'Chưa ghi nhận'}</dd></div>
+              <div><dt>Khoang / KTV</dt><dd>{currentLookup.bayCode ? <span data-private data-no-translate="true">{currentLookup.bayCode}</span> : 'Chưa ghi nhận'} / {currentLookup.engineer ? <span data-private data-no-translate="true">{currentLookup.engineer}</span> : 'Chưa ghi nhận'}</dd></div>
+              <div><dt>Số RO</dt><dd>{currentLookup.roNo ? <span className="mono" data-private data-no-translate="true">{currentLookup.roNo}</span> : 'Chưa ghi nhận'}</dd></div>
+            </dl>
+          </article>
         )}
       </div>
     </div>
